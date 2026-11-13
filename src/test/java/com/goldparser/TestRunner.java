@@ -1,5 +1,8 @@
 package com.goldparser;
 
+import com.goldparser.cli.Command;
+import com.goldparser.cli.CommandLineRunner;
+import com.goldparser.cli.CommandRegistry;
 import com.goldparser.engine.LalrParser;
 import com.goldparser.engine.ParseError;
 import com.goldparser.engine.ParseResult;
@@ -21,7 +24,9 @@ import com.goldparser.io.SerializationRegistry;
 import com.goldparser.model.CharSet;
 import com.goldparser.model.CompiledGrammar;
 import com.goldparser.visitor.SourceTextVisitor;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -234,6 +239,68 @@ public final class TestRunner {
                 reg.save(calc, f);
                 eq(calc, reg.load(f));
             }
+        });
+
+        System.out.println("Command line");
+        record Cli(int code, String out, String err) { }
+        java.util.function.Function<String[], Cli> cli = a -> {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            ByteArrayOutputStream e = new ByteArrayOutputStream();
+            int code = new CommandLineRunner(CommandRegistry.withDefaults(), new PrintStream(o), new PrintStream(e)).run(a);
+            return new Cli(code, o.toString(), e.toString());
+        };
+        test("no arguments prints usage with exit 2", () -> {
+            Cli r = cli.apply(new String[0]);
+            eq(2, r.code());
+            check(r.err().contains("compile") && r.err().contains("dumpcgt"), r.err());
+        });
+        test("unknown command", () -> eq(2, cli.apply(new String[] {"nope"}).code()));
+        test("command --help", () -> {
+            Cli r = cli.apply(new String[] {"compile", "--help"});
+            eq(0, r.code());
+            check(r.out().contains("--output"), r.out());
+        });
+        test("compile then dumpcgt", () -> {
+            Path dir = Files.createTempDirectory("cli");
+            Path grm = dir.resolve("calc.grm");
+            Files.writeString(grm, CALC);
+            Cli c = cli.apply(new String[] {"compile", grm.toString()});
+            eq(0, c.code());
+            check(Files.exists(dir.resolve("calc.cgt")), "default output name");
+            Cli d = cli.apply(new String[] {"dumpcgt", dir.resolve("calc.cgt").toString()});
+            eq(0, d.code());
+            check(d.out().contains("<E> ::= <E> '+' <T>") && d.out().contains("LALR states"), d.out());
+        });
+        test("compile reports conflicts (exit 1) unless --conflicts shift", () -> {
+            Path dir = Files.createTempDirectory("cli");
+            Path grm = dir.resolve("amb.grm");
+            Files.writeString(grm, "\"Start Symbol\" = <E>\n<E> ::= <E> '+' <E> | n\n");
+            Cli strict = cli.apply(new String[] {"compile", grm.toString()});
+            eq(1, strict.code());
+            check(strict.err().contains("Shift/reduce"), strict.err());
+            eq(0, cli.apply(new String[] {"compile", grm.toString(), "--conflicts", "shift"}).code());
+        });
+        test("dumpcgt rejects a non-CGT file", () -> {
+            Path f = Files.createTempFile("bad", ".cgt");
+            Files.writeString(f, "not a table");
+            Cli r = cli.apply(new String[] {"dumpcgt", f.toString()});
+            eq(1, r.code());
+        });
+        test("new commands register without changing existing code", () -> {
+            Command hello = new Command() {
+                public String name() { return "hello"; }
+                public String description() { return "Say hello"; }
+                public String help() { return "Usage: hello"; }
+                public int execute(List<String> args, PrintStream out, PrintStream err) { out.println("hello"); return 0; }
+            };
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            CommandRegistry reg = CommandRegistry.withDefaults().register(hello);
+            eq(0, new CommandLineRunner(reg, new PrintStream(o), new PrintStream(o)).run("hello"));
+            check(o.toString().contains("hello"), o.toString());
+            try {
+                reg.register(hello);
+                throw new AssertionError("duplicate accepted");
+            } catch (IllegalArgumentException expected) { /* ok */ }
         });
 
         System.out.println("Sample grammars (compile with shift-over-reduce, then CGT round trip)");

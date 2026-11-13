@@ -6,11 +6,26 @@ dependencies (tests use a tiny built-in runner).
 ## Quick start
 
 ```bash
-./build.sh          # compile + run the 30 tests (JDK 17+ only)
+./build.sh          # compile + run the tests (JDK 17+ only)
 ./build.sh run      # ... and run the arithmetic demo (com.goldparser.demo.Main)
 ./build.sh run      # pass your own expressions: java -cp target/classes com.goldparser.demo.Main "1+2*3"
 ```
 Maven users: `mvn package` then `java -jar target/gold-parser-generator-1.0.0.jar`.
+
+## Command line
+
+```bash
+./build.sh                                   # once
+bin/gold-parser-generator                    # usage
+bin/gold-parser-generator compile samples/calc.grm -o calc.cgt [--conflicts shift] [-v]
+bin/gold-parser-generator dumpcgt calc.cgt [-o calc.txt]
+bin/gold-parser-generator <command> --help
+```
+Exit codes: 0 success, 1 failure (bad grammar, conflicts, unreadable file), 2 invalid usage.
+
+**Adding a command:** implement `com.goldparser.cli.Command` (name, description, help, execute) in its own class and add one line
+to `CommandRegistry.withDefaults()` (or call `registry.register(new MyCommand())` from your own `main`). The runner already
+handles `--help`, the command list and error-to-exit-code mapping, so a command only contains its own logic.
 
 ## Pipeline
 
@@ -38,10 +53,12 @@ Maven users: `mvn package` then `java -jar target/gold-parser-generator-1.0.0.ja
 | `engine.state` | State pattern: `Scan`, `Shift`, `Reduce`, `Goto`, `Accept`, `SyntaxError`, `LexicalError` phases |
 | `io` | `SerializationStrategy`, CGT v1.0 binary, JSON, `SerializationRegistry` |
 | `visitor` | `ParseTreeVisitor`, `TreePrinter`, `SourceTextVisitor` |
+| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `DumpCgtCommand`, `Arguments` |
 | `demo` | `Main` and `ExpressionEvaluator` |
 
 ## Patterns and principles
 
+* **Command**: one class per CLI command, discovered through `CommandRegistry`.
 * **Builder**: `GrammarBuilder` (+ `RuleBuilder`), `DfaState.Builder`, `CompiledGrammar.Builder`, `GrammarCompiler.Builder`.
 * **Strategy**: `ConflictResolutionStrategy` (`Strict`, `ShiftOverReduce`, `Precedence`), `SerializationStrategy`.
 * **Visitor**: `ParseNode.accept(ParseTreeVisitor)`; semantic code lives outside the grammar.

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Launcher: run ./build.sh once, then use this script.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+exec java -cp "$ROOT/target/classes" com.goldparser.cli.GoldParserGenerator "$@"
