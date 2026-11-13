@@ -1,0 +1,7 @@
+target/
+out/
+*.class
+*.tk.json
+*.pt.json
+*.tk.xml
+*.pt.xml

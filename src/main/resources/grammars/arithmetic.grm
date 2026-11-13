@@ -1,0 +1,25 @@
+"Name"     = 'Arithmetic Expressions'
+"Version"  = '1.0'
+"Author"   = 'goldparser demo'
+"About"    = 'Standard expression grammar: + - * / ( ) and unary minus.'
+
+"Case Sensitive" = False
+"Start Symbol"   = <Add Exp>
+
+! Numbers: integers or decimals
+Number = {Digit}+ ('.' {Digit}+)?
+
+! Precedence is expressed by stratifying the rules (lowest binding first).
+<Add Exp>    ::= <Add Exp> '+' <Mult Exp>
+               | <Add Exp> '-' <Mult Exp>
+               | <Mult Exp>
+
+<Mult Exp>   ::= <Mult Exp> '*' <Negate Exp>
+               | <Mult Exp> '/' <Negate Exp>
+               | <Negate Exp>
+
+<Negate Exp> ::= '-' <Value>
+               | <Value>
+
+<Value>      ::= Number
+               | '(' <Add Exp> ')'
