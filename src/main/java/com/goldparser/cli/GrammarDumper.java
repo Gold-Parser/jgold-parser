@@ -77,12 +77,10 @@ public final class GrammarDumper {
     }
 
     private static String target(CompiledGrammar g, LalrAction a) {
-        return switch (a) {
-            case LalrAction.Shift s -> "state " + s.target();
-            case LalrAction.Goto s -> "state " + s.target();
-            case LalrAction.Reduce r -> g.format(g.production(r.target()));
-            case LalrAction.Accept x -> "";
-        };
+        if (a instanceof LalrAction.Reduce) {
+            return g.format(g.production(a.target()));
+        }
+        return a instanceof LalrAction.Accept ? "" : "state " + a.target();
     }
 
     private static String describe(CharSet set) {

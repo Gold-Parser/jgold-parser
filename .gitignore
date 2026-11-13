@@ -1,2 +1,11 @@
 target/
 out/
+*.cgt
+*.egt
+*.class
+*.zip
+*.jar
+*.rar
+*.bz2
+*.tar
+*.gz

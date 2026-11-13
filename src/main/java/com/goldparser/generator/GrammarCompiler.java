@@ -124,16 +124,14 @@ public final class GrammarCompiler {
         for (ProductionDef p : def.productions()) {
             List<Integer> body = new ArrayList<>();
             for (SymbolRef r : p.body()) {
-                switch (r) {
-                    case SymbolRef.TerminalRef t ->
-                            body.add(resolveTerminal(t.name(), terminalIds, declared, symbols, patterns));
-                    case SymbolRef.NonTerminalRef n -> {
-                        Integer id = findIgnoreCase(nonTerminalIds, n.name());
-                        if (id == null) {
-                            problems.add("Nonterminal <" + n.name() + "> is used in a rule but never defined");
-                        } else {
-                            body.add(id);
-                        }
+                if (r instanceof SymbolRef.TerminalRef) {
+                    body.add(resolveTerminal(r.name(), terminalIds, declared, symbols, patterns));
+                } else {
+                    Integer id = findIgnoreCase(nonTerminalIds, r.name());
+                    if (id == null) {
+                        problems.add("Nonterminal <" + r.name() + "> is used in a rule but never defined");
+                    } else {
+                        body.add(id);
                     }
                 }
             }

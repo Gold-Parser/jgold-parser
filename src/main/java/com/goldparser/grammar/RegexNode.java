@@ -41,11 +41,10 @@ public sealed interface RegexNode {
      * @return {@code true} for literals and sequences of literals
      */
     default boolean isLiteral() {
-        return switch (this) {
-            case Literal l -> true;
-            case Sequence s -> s.parts().stream().allMatch(RegexNode::isLiteral);
-            default -> false;
-        };
+        if (this instanceof Literal) {
+            return true;
+        }
+        return this instanceof Sequence s && s.parts().stream().allMatch(RegexNode::isLiteral);
     }
 
     // ----- fluent factories ---------------------------------------------------------------------

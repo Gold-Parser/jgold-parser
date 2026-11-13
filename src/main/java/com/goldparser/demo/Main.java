@@ -134,15 +134,14 @@ public final class Main {
 
     private static void evaluate(LalrParser parser, ExpressionEvaluator evaluator, String input) {
         ParseResult result = parser.parse(input);
-        switch (result) {
-            case ParseResult.Accepted a -> {
-                try {
-                    System.out.printf("  %-28s = %s%n", input, format(a.root().accept(evaluator)));
-                } catch (ArithmeticException e) {
-                    System.out.printf("  %-28s evaluation error: %s%n", input, e.getMessage());
-                }
+        if (result instanceof ParseResult.Accepted a) {
+            try {
+                System.out.printf("  %-28s = %s%n", input, format(a.root().accept(evaluator)));
+            } catch (ArithmeticException e) {
+                System.out.printf("  %-28s evaluation error: %s%n", input, e.getMessage());
             }
-            case ParseResult.Rejected r -> System.out.printf("  %-28s %s%n", input, r.error().message());
+        } else {
+            System.out.printf("  %-28s %s%n", input, ((ParseResult.Rejected) result).error().message());
         }
     }
 

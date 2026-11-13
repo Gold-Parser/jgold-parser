@@ -23,6 +23,12 @@ import com.goldparser.io.JsonSerializationStrategy;
 import com.goldparser.io.SerializationRegistry;
 import com.goldparser.model.CharSet;
 import com.goldparser.model.CompiledGrammar;
+import com.goldparser.template.GeneratedFile;
+import com.goldparser.template.GenerationRequest;
+import com.goldparser.template.TemplateEngine;
+import com.goldparser.template.TemplateEngineRegistry;
+import com.goldparser.template.TemplateException;
+import com.goldparser.template.pgt.PgtTemplateEngine;
 import com.goldparser.visitor.SourceTextVisitor;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -31,6 +37,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -301,6 +308,208 @@ public final class TestRunner {
                 reg.register(hello);
                 throw new AssertionError("duplicate accepted");
             } catch (IllegalArgumentException expected) { /* ok */ }
+        });
+
+        System.out.println("Program templates (.pgt)");
+        PgtTemplateEngine pgt = new PgtTemplateEngine();
+        java.time.Clock fixed = java.time.Clock.fixed(java.time.Instant.parse("2026-01-02T03:04:05Z"), java.time.ZoneOffset.UTC);
+        java.util.function.BiFunction<CompiledGrammar, String, String> render = (g, templateText) -> {
+            try {
+                Path dir = Files.createTempDirectory("pgt");
+                Path t = dir.resolve("t.pgt");
+                Files.writeString(t, templateText);
+                return pgt.generate(t, GenerationRequest.forFile(g, dir.resolve("out.txt")).withClock(fixed)).content();
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+        CompiledGrammar named = compile("\"Name\" = 'Calc'\n\"Version\" = '0.01'\n" + CALC);
+        CompiledGrammar withGroups = compile("""
+                "Name" = 'Groups'
+                "Start Symbol" = <S>
+                Id = {Letter}+
+                Comment Start = '/*'
+                Comment End = '*/'
+                Comment Line = '//'
+                <S> ::= <S> Id | Id
+                """);
+
+        test("symbol and rule identifiers", () -> {
+            String out = render.apply(calc, "##ID-CASE UPPERCASE\n##ID-SEPARATOR '_'\n##ID-SYMBOL-PREFIX 'Symbol'\n"
+                    + "##ID-RULE-PREFIX 'Rule'\n##SYMBOLS\n%ID%\n##END-SYMBOLS\n##RULES\n%ID%\n##END-RULES\n");
+            List<String> lines = out.lines().toList();
+            eq("SYMBOL_EOF", lines.get(0));
+            check(lines.contains("SYMBOL_MINUS") && lines.contains("SYMBOL_LPAREN"), "punctuation is spelled out");
+            check(lines.contains("RULE_E_PLUS") && lines.contains("RULE_F_LPAREN_RPAREN") && lines.contains("RULE_F_NUMBER"), out);
+        });
+        test("ID-CASE variants and duplicates get a numeric suffix", () -> {
+            CompiledGrammar g = compile("<Add Exp> ::= a");
+            String ids = "##ID-SEPARATOR '_'\n##ID-SYMBOL-PREFIX 'Symbol'\n##SYMBOLS\n%ID%\n##END-SYMBOLS\n";
+            check(render.apply(g, ids).lines().anyMatch(l -> l.equals("Symbol_AddExp")), "proper case");
+            check(render.apply(g, "##ID-CASE LOWERCASE\n" + ids).lines().anyMatch(l -> l.equals("symbol_addexp")), "lower case");
+            check(render.apply(g, "##ID-CASE NONE\n" + ids).lines().anyMatch(l -> l.equals("Symbol_AddExp") || l.equals("SymbolAddExp")), "none");
+            CompiledGrammar dup = compile("<S> ::= x | x y\n<S2> ::= <S>");
+            String out = render.apply(dup, "##RULES\n%ID%\n##END-RULES\n");
+            check(out.lines().distinct().count() == out.lines().count(), "unique ids: " + out);
+        });
+        test("padding, delimiter and Count", () -> {
+            String out = render.apply(calc, "##DELIMITER ','\n##SYMBOL-TABLE\nN=%Count%\n##SYMBOLS\n[%ID.Padded%|%Value.Padded%]%Delimiter%.\n##END-SYMBOLS\n##END-SYMBOL-TABLE\n");
+            List<String> lines = out.lines().toList();
+            int n = calc.symbols().size();
+            eq("N=" + n, lines.get(0));
+            check(lines.get(1).startsWith("[Eof") && lines.get(1).endsWith("|0 ],."), lines.get(1));
+            check(lines.get(n).endsWith("|" + (n - 1) + "] ."), "last delimiter is blank: " + lines.get(n));
+            check(lines.get(1).indexOf('|') == lines.get(2).indexOf('|'), "ids are aligned");
+        });
+        test("unknown and printf-like percent text is left alone", () -> {
+            eq("printf(\"%s %d%%\") %Nope% Calc",
+                    render.apply(named, "##PARAMETERS\nprintf(\"%s %d%%\") %Nope% %Name%\n##END-PARAMETERS\n").trim());
+        });
+        test("hyphenated variable names are aliases", () -> {
+            String out = render.apply(calc, "##DFA-TABLE\n%Initial-State%/%InitialState%\n##END-DFA-TABLE\n");
+            eq("0/0", out.trim());
+        });
+        test("DFA, LALR and char set blocks nest and read their parents", () -> {
+            String out = render.apply(calc, "##DFA-TABLE\n##DFA-STATES\n%Index%:%EdgeCount%\n##DFA-EDGES\n  %CharSetIndex%>%Target%\n##END-DFA-EDGES\n##END-DFA-STATES\n##END-DFA-TABLE\n");
+            check(out.startsWith("0:"), out);
+            long edgeLines = out.lines().filter(l -> l.startsWith("  ")).count();
+            eq((long) calc.dfaStates().stream().mapToInt(d -> d.edges().size()).sum(), edgeLines);
+            String lalr = render.apply(calc, "##LALR-STATES\n##LALR-ACTIONS\n%SymbolIndex% %Action.Name% %Value%\n##END-LALR-ACTIONS\n##END-LALR-STATES\n");
+            check(lalr.contains("Shift") && lalr.contains("Reduce") && lalr.contains("Goto") && lalr.contains("Accept"), lalr);
+            String cs = render.apply(calc, "##CHAR-SETS\n##DELIMITER ','\n##RANGE-CHARS '..'\n%CharCount%|%Chars.List%|%Chars.RangeList%|%Chars.XML%\n##END-CHAR-SETS\n");
+            check(cs.contains("48..57") && cs.contains("0123456789"), cs);
+        });
+        test("PARAMETERS exposes grammar and output file variables", () -> {
+            String out = render.apply(named, "##PARAMETERS\n%Name%|%Version%|%CaseSensitive%|%StartSymbol%|%OutputFile%|%OutputFileBase%|%Generated-Date%\n##END-PARAMETERS\n");
+            eq("Calc|0.01|False|10|out.txt|out|2026-01-02 03:04:05", out.trim());
+        });
+        test("group table and XML export of the grammar", () -> {
+            String xml = new String(Files.readAllBytes(Path.of("templates/XML.pgt")), java.nio.charset.StandardCharsets.UTF_8);
+            String out = render.apply(withGroups, xml);
+            check(out.contains("<SymbolTable Count=\"" + withGroups.symbols().size() + "\">"), "symbol table");
+            check(out.contains("<Property Index=\"0\" Name=\"Name\" Value=\"Groups\"/>"), "properties");
+            check(out.contains("Name=\"Comment Block\"") && out.contains("Name=\"Comment Line\""), "groups");
+            check(out.contains("<ProductionSymbol SymbolIndex="), "production symbols");
+        });
+        test("template line endings are preserved", () -> {
+            eq("a\r\nb\r\n", render.apply(calc, "a\r\nb\r\n"));
+            eq("a\nb\n", render.apply(calc, "a\nb"));
+        });
+        test("every sample template generates cleanly for two grammars", () -> {
+            List<String> varNames = List.of("Index", "ID", "Value", "Description", "Count", "Delimiter", "SymbolCount", "SymbolIndex",
+                    "NonterminalIndex", "CharCount", "UnicodeIndex", "EdgeCount", "AcceptIndex", "Target", "CharSetIndex",
+                    "ActionCount", "Action", "Kind", "Type", "InitialState", "StartSymbol", "OutputFile");
+            try (Stream<Path> files = Files.list(Path.of("templates"))) {
+                for (Path t : files.filter(p -> p.toString().endsWith(".pgt")).sorted().toList()) {
+                    for (CompiledGrammar g : List.of(calc, withGroups)) {
+                        Path dir = Files.createTempDirectory("pgt");
+                        String out = pgt.generate(t, GenerationRequest.forDirectory(g, dir, "grammar")).content();
+                        check(!out.isEmpty(), t.getFileName() + " produced no output");
+                        check(out.lines().noneMatch(l -> l.strip().startsWith("##")), t.getFileName() + " leaked a tag line");
+                        for (String v : varNames) {
+                            check(!out.contains("%" + v + "%") && !out.contains("%" + v + ".Padded%"), t.getFileName() + " left %" + v + "% unresolved");
+                        }
+                    }
+                }
+            }
+        });
+        test("output file name comes from the template extension", () -> {
+            Path dir = Files.createTempDirectory("pgt");
+            GeneratedFile f = pgt.generate(Path.of("templates/Java_-_Constants_Only.pgt"), GenerationRequest.forDirectory(calc, dir, "calc"));
+            eq(dir.resolve("calc.java"), f.path());
+        });
+        for (String[] bad : new String[][] {
+                {"##NOPE\n", "line 1", "Unknown tag"},
+                {"x\n##SYMBOLS\nx\n", "line 2", "never closed"},
+                {"##SYMBOLS\n##END-RULES\n", "line 2", "does not match"},
+                {"##END-SYMBOLS\n", "line 1", "no matching"},
+                {"##RULE-SYMBOLS\n##END-RULE-SYMBOLS\n", "line 1", "not allowed at the top level"},
+                {"##SYMBOLS\n##RULES\n##END-RULES\n##END-SYMBOLS\n", "line 2", "not allowed inside ##SYMBOLS"},
+                {"##ID-CASE Weird\n", "line 1", "ID-CASE"},
+                {"##NOTES\ntext\n", "line 1", "NOTES"}}) {
+            test("template error: " + bad[2], () -> {
+                try {
+                    render.apply(calc, bad[0]);
+                    throw new AssertionError("expected TemplateException");
+                } catch (TemplateException e) {
+                    check(e.getMessage().contains(bad[1]) && e.getMessage().contains(bad[2]), e.getMessage());
+                }
+            });
+        }
+        test("a second engine plugs in through the TemplateEngine interface", () -> {
+            TemplateEngine upper = new TemplateEngine() {
+                public String name() { return "shout"; }
+                public Set<String> templateExtensions() { return Set.of("shout"); }
+                public GeneratedFile generate(Path template, GenerationRequest r) throws IOException {
+                    return new GeneratedFile(r.resolveOutput("txt"), Files.readString(template).toUpperCase() + r.grammar().properties().name());
+                }
+            };
+            TemplateEngineRegistry reg = TemplateEngineRegistry.withDefaults().register(upper);
+            eq(java.util.TreeSet.class, reg.supportedExtensions().getClass());
+            check(reg.forTemplate(Path.of("a.SHOUT")).isPresent() && reg.forTemplate(Path.of("a.pgt")).isPresent(), "lookup");
+            check(reg.forTemplate(Path.of("a.unknown")).isEmpty(), "unknown");
+            try {
+                reg.register(upper);
+                throw new AssertionError("duplicate accepted");
+            } catch (IllegalArgumentException expected) { /* ok */ }
+            Path t = Files.createTempFile("x", ".shout");
+            Files.writeString(t, "hi ");
+            Path dir = Files.createTempDirectory("e");
+            GeneratedFile f = reg.forTemplate(t).orElseThrow().generate(t, GenerationRequest.forDirectory(calc, dir, "g"));
+            eq("HI " + calc.properties().name(), f.content());
+        });
+
+        System.out.println("skeleton command");
+        test("skeleton end to end with default output name", () -> {
+            Path dir = Files.createTempDirectory("sk");
+            Files.writeString(dir.resolve("calc.grm"), CALC);
+            eq(0, cli.apply(new String[] {"compile", dir.resolve("calc.grm").toString()}).code());
+            Cli r = cli.apply(new String[] {"skeleton", dir.resolve("calc.cgt").toString(), "templates/Java_-_Constants_Only.pgt"});
+            eq(0, r.code());
+            String generated = Files.readString(dir.resolve("calc.java"));
+            check(generated.contains("SYMBOL_NUMBER") && generated.contains("RULE_T_TIMES"), generated);
+        });
+        test("skeleton reads JSON grammars and honours -o", () -> {
+            Path dir = Files.createTempDirectory("sk");
+            Path json = dir.resolve("calc.json");
+            Files.write(json, new JsonSerializationStrategy().toBytes(calc));
+            Path out = dir.resolve("sub.h");
+            eq(0, cli.apply(new String[] {"skeleton", json.toString(), "templates/C_-_Defines.pgt", "-o", out.toString()}).code());
+            check(Files.readString(out).contains("#define PS_EOF"), "defines");
+        });
+        test("skeleton usage errors exit 2", () -> {
+            Path dir = Files.createTempDirectory("sk");
+            Path grm = dir.resolve("calc.grm");
+            Files.writeString(grm, CALC);
+            eq(2, cli.apply(new String[] {"skeleton"}).code());
+            eq(2, cli.apply(new String[] {"skeleton", "only-one"}).code());
+            Cli notCompiled = cli.apply(new String[] {"skeleton", grm.toString(), "templates/XML.pgt"});
+            eq(2, notCompiled.code());
+            check(notCompiled.err().contains("compile"), notCompiled.err());
+            Path cgt = dir.resolve("calc.cgt");
+            Files.write(cgt, new CgtSerializationStrategy().toBytes(calc));
+            Cli badTemplate = cli.apply(new String[] {"skeleton", cgt.toString(), grm.toString()});
+            eq(2, badTemplate.code());
+            check(badTemplate.err().contains("pgt"), badTemplate.err());
+        });
+        test("skeleton failures exit 1 with a message", () -> {
+            Path dir = Files.createTempDirectory("sk");
+            Path cgt = dir.resolve("calc.cgt");
+            Files.write(cgt, new CgtSerializationStrategy().toBytes(calc));
+            Cli missing = cli.apply(new String[] {"skeleton", cgt.toString(), dir.resolve("nope.pgt").toString()});
+            eq(1, missing.code());
+            Path broken = dir.resolve("broken.pgt");
+            Files.writeString(broken, "##SYMBOLS\nnever closed\n");
+            Cli r = cli.apply(new String[] {"skeleton", cgt.toString(), broken.toString()});
+            eq(1, r.code());
+            check(r.err().contains("never closed"), r.err());
+            check(!Files.exists(dir.resolve("calc.txt")), "no partial output");
+        });
+        test("skeleton is listed and has help", () -> {
+            check(cli.apply(new String[0]).err().contains("skeleton"), "listed");
+            Cli h = cli.apply(new String[] {"skeleton", "--help"});
+            eq(0, h.code());
+            check(h.out().contains(".pgt") && h.out().contains("--output"), h.out());
         });
 
         System.out.println("Sample grammars (compile with shift-over-reduce, then CGT round trip)");

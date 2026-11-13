@@ -54,77 +54,63 @@ public final class SubsetConstructionDfaBuilder implements DfaTableBuilder {
         }
 
         int[] fragment(RegexNode node) {
-            return switch (node) {
-                case RegexNode.Literal l -> {
-                    int start = state();
-                    int cur = start;
-                    for (int i = 0; i < l.text().length(); i++) {
-                        int next = state();
-                        CharSet cs = CharSet.ofChar(l.text().charAt(i));
-                        edge(cur, caseSensitive ? cs : cs.withCaseVariants(), next);
-                        cur = next;
-                    }
-                    yield new int[] {start, cur};
+            if (node instanceof RegexNode.Literal l) {
+                int start = state();
+                int cur = start;
+                for (int i = 0; i < l.text().length(); i++) {
+                    int next = state();
+                    CharSet cs = CharSet.ofChar(l.text().charAt(i));
+                    edge(cur, caseSensitive ? cs : cs.withCaseVariants(), next);
+                    cur = next;
                 }
-                case RegexNode.Chars c -> {
+                return new int[] {start, cur};
+            }
+            if (node instanceof RegexNode.Chars c) {
+                int s = state();
+                int e = state();
+                edge(s, c.set(), e);
+                return new int[] {s, e};
+            }
+            if (node instanceof RegexNode.Sequence q) {
+                if (q.parts().isEmpty()) {
                     int s = state();
-                    int e = state();
-                    edge(s, c.set(), e);
-                    yield new int[] {s, e};
+                    return new int[] {s, s};
                 }
-                case RegexNode.Sequence q -> {
-                    if (q.parts().isEmpty()) {
-                        int s = state();
-                        yield new int[] {s, s};
-                    }
-                    int[] first = fragment(q.parts().get(0));
-                    int end = first[1];
-                    for (int i = 1; i < q.parts().size(); i++) {
-                        int[] f = fragment(q.parts().get(i));
-                        epsilon(end, f[0]);
-                        end = f[1];
-                    }
-                    yield new int[] {first[0], end};
+                int[] first = fragment(q.parts().get(0));
+                int end = first[1];
+                for (int i = 1; i < q.parts().size(); i++) {
+                    int[] f = fragment(q.parts().get(i));
+                    epsilon(end, f[0]);
+                    end = f[1];
                 }
-                case RegexNode.Alternation a -> {
-                    int s = state();
-                    int e = state();
-                    for (RegexNode o : a.options()) {
-                        int[] f = fragment(o);
-                        epsilon(s, f[0]);
-                        epsilon(f[1], e);
-                    }
-                    yield new int[] {s, e};
-                }
-                case RegexNode.ZeroOrMore z -> {
-                    int s = state();
-                    int e = state();
-                    int[] f = fragment(z.inner());
+                return new int[] {first[0], end};
+            }
+            int s = state();
+            int e = state();
+            if (node instanceof RegexNode.Alternation a) {
+                for (RegexNode o : a.options()) {
+                    int[] f = fragment(o);
                     epsilon(s, f[0]);
-                    epsilon(s, e);
-                    epsilon(f[1], f[0]);
                     epsilon(f[1], e);
-                    yield new int[] {s, e};
                 }
-                case RegexNode.OneOrMore p -> {
-                    int s = state();
-                    int e = state();
-                    int[] f = fragment(p.inner());
-                    epsilon(s, f[0]);
-                    epsilon(f[1], f[0]);
-                    epsilon(f[1], e);
-                    yield new int[] {s, e};
-                }
-                case RegexNode.ZeroOrOne o -> {
-                    int s = state();
-                    int e = state();
-                    int[] f = fragment(o.inner());
-                    epsilon(s, f[0]);
-                    epsilon(s, e);
-                    epsilon(f[1], e);
-                    yield new int[] {s, e};
-                }
-            };
+            } else if (node instanceof RegexNode.ZeroOrMore z) {
+                int[] f = fragment(z.inner());
+                epsilon(s, f[0]);
+                epsilon(s, e);
+                epsilon(f[1], f[0]);
+                epsilon(f[1], e);
+            } else if (node instanceof RegexNode.OneOrMore p) {
+                int[] f = fragment(p.inner());
+                epsilon(s, f[0]);
+                epsilon(f[1], f[0]);
+                epsilon(f[1], e);
+            } else {
+                int[] f = fragment(((RegexNode.ZeroOrOne) node).inner());
+                epsilon(s, f[0]);
+                epsilon(s, e);
+                epsilon(f[1], e);
+            }
+            return new int[] {s, e};
         }
 
         BitSet closure(BitSet seed) {

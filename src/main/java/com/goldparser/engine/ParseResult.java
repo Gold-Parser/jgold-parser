@@ -34,9 +34,9 @@ public sealed interface ParseResult {
      * @throws ParseException if the input was rejected
      */
     default Reduction orElseThrow() {
-        return switch (this) {
-            case Accepted a -> a.root();
-            case Rejected r -> throw new ParseException(r.error());
-        };
+        if (this instanceof Accepted a) {
+            return a.root();
+        }
+        throw new ParseException(((Rejected) this).error());
     }
 }

@@ -18,12 +18,15 @@ public final class ScanPhase implements ParserPhase {
             return new LexicalErrorPhase(token);
         }
         LalrAction action = ctx.grammar().lalrState(ctx.currentState()).actionFor(token.symbol().index()).orElse(null);
-        return switch (action) {
-            case null -> new SyntaxErrorPhase(token);
-            case LalrAction.Shift s -> new ShiftPhase(s);
-            case LalrAction.Reduce r -> new ReducePhase(r);
-            case LalrAction.Accept a -> AcceptPhase.INSTANCE;
-            case LalrAction.Goto g -> new SyntaxErrorPhase(token);
-        };
+        if (action instanceof LalrAction.Shift s) {
+            return new ShiftPhase(s);
+        }
+        if (action instanceof LalrAction.Reduce r) {
+            return new ReducePhase(r);
+        }
+        if (action instanceof LalrAction.Accept) {
+            return AcceptPhase.INSTANCE;
+        }
+        return new SyntaxErrorPhase(token); // no entry for this token (a goto entry is not valid for a terminal)
     }
 }

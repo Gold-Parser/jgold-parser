@@ -2,6 +2,7 @@ package com.goldparser.cli;
 
 import com.goldparser.generator.GrammarCompilationException;
 import com.goldparser.grammar.GrammarSyntaxException;
+import com.goldparser.template.TemplateException;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.util.List;
@@ -70,7 +71,7 @@ public final class CommandLineRunner {
             err.println("error: grammar could not be compiled:");
             e.problems().forEach(p -> err.println("  " + p));
             return ExitCodes.FAILURE;
-        } catch (GrammarSyntaxException | IOException | IllegalArgumentException e) {
+        } catch (GrammarSyntaxException | TemplateException | IOException | IllegalArgumentException e) {
             err.println("error: " + e.getMessage());
             return ExitCodes.FAILURE;
         }

@@ -85,6 +85,21 @@ public final class Arguments {
     }
 
     /**
+     * @param names descriptions of the expected positional arguments, in order, for error messages
+     * @return the positional arguments
+     * @throws UsageException if there are fewer or more than expected
+     */
+    public List<String> requirePositionals(String... names) {
+        if (positionals.size() < names.length) {
+            throw new UsageException("Missing " + names[positionals.size()]);
+        }
+        if (positionals.size() > names.length) {
+            throw new UsageException("Unexpected argument: " + positionals.get(names.length));
+        }
+        return List.copyOf(positionals);
+    }
+
+    /**
      * @param what description of the expected argument, for the error message
      * @return the single positional argument
      * @throws UsageException if there is not exactly one

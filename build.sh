@@ -4,7 +4,8 @@
 #   ./build.sh run      compile + tests + demo
 set -euo pipefail
 cd "$(dirname "$0")"
-if command -v javac >/dev/null 2>&1; then JAVAC=(javac); else JAVAC=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
+# Compile at Java 17 language level so newer-only features cannot sneak in.
+if command -v javac >/dev/null 2>&1; then JAVAC=(javac --release 17); else JAVAC=(java -m jdk.compiler/com.sun.tools.javac.Main -source 17 -target 17); fi
 rm -rf target && mkdir -p target/classes target/test-classes
 "${JAVAC[@]}" -Xlint:all -d target/classes $(find src/main/java -name '*.java')
 cp -r src/main/resources/* target/classes/

@@ -1,0 +1,192 @@
+Name:           Calc
+Version:        0.01
+Author:         GOLD Parser Builder and Nick Sabalausky
+About:          Basic Calculator Grammar
+Case sensitive: false
+Start symbol:   <Add Exp>
+Initial states: DFA 0, LALR 0
+
+Symbols (14)
+    0  END_OF_FILE    EOF
+    1  ERROR          Error
+    2  TERMINAL       Number
+    3  NOISE          Whitespace
+    4  TERMINAL       '+'
+    5  TERMINAL       '-'
+    6  TERMINAL       '*'
+    7  TERMINAL       '/'
+    8  TERMINAL       '('
+    9  TERMINAL       ')'
+   10  NON_TERMINAL   <Add Exp>
+   11  NON_TERMINAL   <Mult Exp>
+   12  NON_TERMINAL   <Negate Exp>
+   13  NON_TERMINAL   <Value>
+
+Character sets (8)
+    0  [U+0009-U+000D U+0020 U+00A0]
+    1  [(]
+    2  [)]
+    3  [*]
+    4  [+]
+    5  [U+002D]
+    6  [/]
+    7  [0-9]
+
+Productions (10)
+    0  <Add Exp> ::= <Add Exp> '+' <Mult Exp>
+    1  <Add Exp> ::= <Add Exp> '-' <Mult Exp>
+    2  <Add Exp> ::= <Mult Exp>
+    3  <Mult Exp> ::= <Mult Exp> '*' <Negate Exp>
+    4  <Mult Exp> ::= <Mult Exp> '/' <Negate Exp>
+    5  <Mult Exp> ::= <Negate Exp>
+    6  <Negate Exp> ::= '-' <Value>
+    7  <Negate Exp> ::= <Value>
+    8  <Value> ::= Number
+    9  <Value> ::= '(' <Add Exp> ')'
+
+DFA states (9)
+    0
+         [U+0009-U+000D U+0020 U+00A0] -> 1
+         [(] -> 2
+         [)] -> 3
+         [*] -> 4
+         [+] -> 5
+         [U+002D] -> 6
+         [/] -> 7
+         [0-9] -> 8
+    1  accepts Whitespace
+         [U+0009-U+000D U+0020 U+00A0] -> 1
+    2  accepts '('
+    3  accepts ')'
+    4  accepts '*'
+    5  accepts '+'
+    6  accepts '-'
+    7  accepts '/'
+    8  accepts Number
+         [0-9] -> 8
+
+LALR states (19)
+    0
+         Number         SHIFT   state 6
+         '-'            SHIFT   state 4
+         '('            SHIFT   state 7
+         <Add Exp>      GOTO    state 1
+         <Mult Exp>     GOTO    state 2
+         <Negate Exp>   GOTO    state 3
+         <Value>        GOTO    state 5
+    1
+         EOF            ACCEPT  
+         '+'            SHIFT   state 8
+         '-'            SHIFT   state 9
+    2
+         EOF            REDUCE  <Add Exp> ::= <Mult Exp>
+         '+'            REDUCE  <Add Exp> ::= <Mult Exp>
+         '-'            REDUCE  <Add Exp> ::= <Mult Exp>
+         '*'            SHIFT   state 10
+         '/'            SHIFT   state 11
+         ')'            REDUCE  <Add Exp> ::= <Mult Exp>
+    3
+         EOF            REDUCE  <Mult Exp> ::= <Negate Exp>
+         '+'            REDUCE  <Mult Exp> ::= <Negate Exp>
+         '-'            REDUCE  <Mult Exp> ::= <Negate Exp>
+         '*'            REDUCE  <Mult Exp> ::= <Negate Exp>
+         '/'            REDUCE  <Mult Exp> ::= <Negate Exp>
+         ')'            REDUCE  <Mult Exp> ::= <Negate Exp>
+    4
+         Number         SHIFT   state 6
+         '('            SHIFT   state 7
+         <Value>        GOTO    state 12
+    5
+         EOF            REDUCE  <Negate Exp> ::= <Value>
+         '+'            REDUCE  <Negate Exp> ::= <Value>
+         '-'            REDUCE  <Negate Exp> ::= <Value>
+         '*'            REDUCE  <Negate Exp> ::= <Value>
+         '/'            REDUCE  <Negate Exp> ::= <Value>
+         ')'            REDUCE  <Negate Exp> ::= <Value>
+    6
+         EOF            REDUCE  <Value> ::= Number
+         '+'            REDUCE  <Value> ::= Number
+         '-'            REDUCE  <Value> ::= Number
+         '*'            REDUCE  <Value> ::= Number
+         '/'            REDUCE  <Value> ::= Number
+         ')'            REDUCE  <Value> ::= Number
+    7
+         Number         SHIFT   state 6
+         '-'            SHIFT   state 4
+         '('            SHIFT   state 7
+         <Add Exp>      GOTO    state 13
+         <Mult Exp>     GOTO    state 2
+         <Negate Exp>   GOTO    state 3
+         <Value>        GOTO    state 5
+    8
+         Number         SHIFT   state 6
+         '-'            SHIFT   state 4
+         '('            SHIFT   state 7
+         <Mult Exp>     GOTO    state 14
+         <Negate Exp>   GOTO    state 3
+         <Value>        GOTO    state 5
+    9
+         Number         SHIFT   state 6
+         '-'            SHIFT   state 4
+         '('            SHIFT   state 7
+         <Mult Exp>     GOTO    state 15
+         <Negate Exp>   GOTO    state 3
+         <Value>        GOTO    state 5
+   10
+         Number         SHIFT   state 6
+         '-'            SHIFT   state 4
+         '('            SHIFT   state 7
+         <Negate Exp>   GOTO    state 16
+         <Value>        GOTO    state 5
+   11
+         Number         SHIFT   state 6
+         '-'            SHIFT   state 4
+         '('            SHIFT   state 7
+         <Negate Exp>   GOTO    state 17
+         <Value>        GOTO    state 5
+   12
+         EOF            REDUCE  <Negate Exp> ::= '-' <Value>
+         '+'            REDUCE  <Negate Exp> ::= '-' <Value>
+         '-'            REDUCE  <Negate Exp> ::= '-' <Value>
+         '*'            REDUCE  <Negate Exp> ::= '-' <Value>
+         '/'            REDUCE  <Negate Exp> ::= '-' <Value>
+         ')'            REDUCE  <Negate Exp> ::= '-' <Value>
+   13
+         '+'            SHIFT   state 8
+         '-'            SHIFT   state 9
+         ')'            SHIFT   state 18
+   14
+         EOF            REDUCE  <Add Exp> ::= <Add Exp> '+' <Mult Exp>
+         '+'            REDUCE  <Add Exp> ::= <Add Exp> '+' <Mult Exp>
+         '-'            REDUCE  <Add Exp> ::= <Add Exp> '+' <Mult Exp>
+         '*'            SHIFT   state 10
+         '/'            SHIFT   state 11
+         ')'            REDUCE  <Add Exp> ::= <Add Exp> '+' <Mult Exp>
+   15
+         EOF            REDUCE  <Add Exp> ::= <Add Exp> '-' <Mult Exp>
+         '+'            REDUCE  <Add Exp> ::= <Add Exp> '-' <Mult Exp>
+         '-'            REDUCE  <Add Exp> ::= <Add Exp> '-' <Mult Exp>
+         '*'            SHIFT   state 10
+         '/'            SHIFT   state 11
+         ')'            REDUCE  <Add Exp> ::= <Add Exp> '-' <Mult Exp>
+   16
+         EOF            REDUCE  <Mult Exp> ::= <Mult Exp> '*' <Negate Exp>
+         '+'            REDUCE  <Mult Exp> ::= <Mult Exp> '*' <Negate Exp>
+         '-'            REDUCE  <Mult Exp> ::= <Mult Exp> '*' <Negate Exp>
+         '*'            REDUCE  <Mult Exp> ::= <Mult Exp> '*' <Negate Exp>
+         '/'            REDUCE  <Mult Exp> ::= <Mult Exp> '*' <Negate Exp>
+         ')'            REDUCE  <Mult Exp> ::= <Mult Exp> '*' <Negate Exp>
+   17
+         EOF            REDUCE  <Mult Exp> ::= <Mult Exp> '/' <Negate Exp>
+         '+'            REDUCE  <Mult Exp> ::= <Mult Exp> '/' <Negate Exp>
+         '-'            REDUCE  <Mult Exp> ::= <Mult Exp> '/' <Negate Exp>
+         '*'            REDUCE  <Mult Exp> ::= <Mult Exp> '/' <Negate Exp>
+         '/'            REDUCE  <Mult Exp> ::= <Mult Exp> '/' <Negate Exp>
+         ')'            REDUCE  <Mult Exp> ::= <Mult Exp> '/' <Negate Exp>
+   18
+         EOF            REDUCE  <Value> ::= '(' <Add Exp> ')'
+         '+'            REDUCE  <Value> ::= '(' <Add Exp> ')'
+         '-'            REDUCE  <Value> ::= '(' <Add Exp> ')'
+         '*'            REDUCE  <Value> ::= '(' <Add Exp> ')'
+         '/'            REDUCE  <Value> ::= '(' <Add Exp> ')'
+         ')'            REDUCE  <Value> ::= '(' <Add Exp> ')'

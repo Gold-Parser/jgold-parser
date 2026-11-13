@@ -6,7 +6,7 @@ dependencies (tests use a tiny built-in runner).
 ## Quick start
 
 ```bash
-./build.sh          # compile + run the tests (JDK 17+ only)
+./build.sh          # compile + run the tests (JDK 17+ only; compiled at Java 17 language level)
 ./build.sh run      # ... and run the arithmetic demo (com.goldparser.demo.Main)
 ./build.sh run      # pass your own expressions: java -cp target/classes com.goldparser.demo.Main "1+2*3"
 ```
@@ -26,6 +26,32 @@ Exit codes: 0 success, 1 failure (bad grammar, conflicts, unreadable file), 2 in
 **Adding a command:** implement `com.goldparser.cli.Command` (name, description, help, execute) in its own class and add one line
 to `CommandRegistry.withDefaults()` (or call `registry.register(new MyCommand())` from your own `main`). The runner already
 handles `--help`, the command list and error-to-exit-code mapping, so a command only contains its own logic.
+
+## Generating code from program templates
+
+```bash
+bin/gold-parser-generator compile samples/calc.grm -o calc.cgt
+bin/gold-parser-generator skeleton calc.cgt templates/Java_-_Constants_Only.pgt          # -> calc.java
+bin/gold-parser-generator skeleton calc.cgt templates/XML.pgt -o calc.xml
+```
+`skeleton <grammar> <template> [-o file]` applies a GOLD program template (`.pgt`) to a compiled grammar (`.cgt` or
+`.json`). All 15 templates in `templates/` work; the format is described in `docs/program-templates.md`.
+
+Template engines sit behind one interface, `com.goldparser.template.TemplateEngine`
+(`name()`, `templateExtensions()`, `generate(templateFile, request)`). `TemplateEngineRegistry` picks the engine by the
+template's file extension, so a new template language is one class plus `registry.register(...)`; `SkeletonCommand`
+and the rest of the tool do not change. The built-in `PgtTemplateEngine` lives in `com.goldparser.template.pgt`.
+
+PGT behaviour worth knowing (details in the Javadoc of `IdentifierGenerator`, `ScopeFactory`, `PgtRenderer`):
+* Variables are matched ignoring case and hyphens (`%CharSetIndex%` = `%Char-Set-Index%`); `.XML` and `.Padded` work on any
+  variable; text that only looks like a variable (`printf("%s")`) is left untouched.
+* `##PRODUCTIONS`/`##PROPERTIES`/`##GROUP-TABLE` (the newer spellings) are supported alongside `##RULES`/`##PARAMETERS`.
+* A setting such as `##DELIMITER` inside a block applies to that whole block; at the top level it applies from there on.
+* Identifiers: symbols are `prefix+name` (`Symbol_AddExp`, punctuation spelled out: `Symbol_Minus`, `Symbol_Lteq`); rules are the
+  head plus the terminals of the body (`Rule_AddExp_Plus`); duplicates get a numeric suffix. These naming rules are my
+  reconstruction of the GOLD Builder's output, not specified in the template documentation.
+* Templates are read as UTF-8 (falling back to ISO-8859-1) and output keeps the template's own line endings.
+* Group `%Advance%` is written as 0 (Token) / 1 (Character) and `%Ending%` as 0 (Open) / 1 (Closed).
 
 ## Pipeline
 
@@ -53,7 +79,8 @@ handles `--help`, the command list and error-to-exit-code mapping, so a command 
 | `engine.state` | State pattern: `Scan`, `Shift`, `Reduce`, `Goto`, `Accept`, `SyntaxError`, `LexicalError` phases |
 | `io` | `SerializationStrategy`, CGT v1.0 binary, JSON, `SerializationRegistry` |
 | `visitor` | `ParseTreeVisitor`, `TreePrinter`, `SourceTextVisitor` |
-| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `DumpCgtCommand`, `Arguments` |
+| `template` / `template.pgt` | `TemplateEngine` interface, `TemplateEngineRegistry`, `GenerationRequest`; the `.pgt` engine (parser, renderer, identifiers) |
+| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `DumpCgtCommand`, `SkeletonCommand`, `Arguments` |
 | `demo` | `Main` and `ExpressionEvaluator` |
 
 ## Patterns and principles

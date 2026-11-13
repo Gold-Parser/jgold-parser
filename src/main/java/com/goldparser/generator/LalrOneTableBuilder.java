@@ -349,15 +349,14 @@ public final class LalrOneTableBuilder implements LalrTableBuilder {
                         list, in.productions(), in.symbols());
                 listener.conflictDetected(conflict);
                 Resolution r = strategy.resolve(conflict);
-                switch (r) {
-                    case Resolution.Choose c -> {
-                        if (!list.contains(c.action())) {
-                            throw new IllegalStateException("Strategy chose an action that is not a candidate");
-                        }
-                        listener.conflictResolved(conflict, c);
-                        actions.add(c.action());
+                if (r instanceof Resolution.Choose c) {
+                    if (!list.contains(c.action())) {
+                        throw new IllegalStateException("Strategy chose an action that is not a candidate");
                     }
-                    case Resolution.Unresolved u -> unresolved.add(conflict.describe() + "\n    (" + u.reason() + ")");
+                    listener.conflictResolved(conflict, c);
+                    actions.add(c.action());
+                } else {
+                    unresolved.add(conflict.describe() + "\n    (" + ((Resolution.Unresolved) r).reason() + ")");
                 }
             }
             actions.addAll(gotos);

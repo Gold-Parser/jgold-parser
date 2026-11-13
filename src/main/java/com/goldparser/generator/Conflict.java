@@ -53,17 +53,17 @@ public record Conflict(int state, Symbol lookahead, ConflictKind kind, List<Lalr
                 .append(" conflict in state ").append(state).append(" on ").append(lookahead.displayName()).append(':');
         for (LalrAction a : candidates) {
             sb.append("\n    ");
-            switch (a) {
-                case LalrAction.Shift s -> sb.append("shift to state ").append(s.target());
-                case LalrAction.Reduce r -> {
-                    Production p = productions.get(r.target());
-                    sb.append("reduce ").append(symbols.get(p.head()).displayName()).append(" ::=");
-                    if (p.isEmpty()) {
-                        sb.append(" <>");
-                    }
-                    p.body().forEach(i -> sb.append(' ').append(symbols.get(i).displayName()));
+            if (a instanceof LalrAction.Shift) {
+                sb.append("shift to state ").append(a.target());
+            } else if (a instanceof LalrAction.Reduce) {
+                Production p = productions.get(a.target());
+                sb.append("reduce ").append(symbols.get(p.head()).displayName()).append(" ::=");
+                if (p.isEmpty()) {
+                    sb.append(" <>");
                 }
-                default -> sb.append(a);
+                p.body().forEach(i -> sb.append(' ').append(symbols.get(i).displayName()));
+            } else {
+                sb.append(a);
             }
         }
         return sb.toString();

@@ -83,11 +83,10 @@ public final class CompiledGrammar {
         for (LalrState l : lalrStates) {
             for (LalrAction a : l.actions()) {
                 check(a.symbolId(), symbols.size(), "LALR symbol");
-                switch (a) {
-                    case LalrAction.Shift s -> check(s.target(), lalrStates.size(), "shift target");
-                    case LalrAction.Goto g -> check(g.target(), lalrStates.size(), "goto target");
-                    case LalrAction.Reduce r -> check(r.target(), productions.size(), "reduce production");
-                    case LalrAction.Accept x -> { }
+                if (a instanceof LalrAction.Shift || a instanceof LalrAction.Goto) {
+                    check(a.target(), lalrStates.size(), "state target");
+                } else if (a instanceof LalrAction.Reduce) {
+                    check(a.target(), productions.size(), "reduce production");
                 }
             }
         }
