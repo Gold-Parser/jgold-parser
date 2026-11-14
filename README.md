@@ -21,7 +21,10 @@ Without Maven: put the Pebble, slf4j-api and unbescape jars in `PEBBLE_CLASSPATH
 ```bash
 bin/gold-parser-generator                    # usage (after 'mvn package')
 bin/gold-parser-generator compile samples/calc.grm -o calc.cgt [--conflicts shift] [-v]
+bin/gold-parser-generator compile samples/calc.grm -o calc.egt          # the extension selects the format
+bin/gold-parser-generator compile samples/calc.grm --format egt         # -> calc.egt next to the grammar
 bin/gold-parser-generator dumpcgt calc.cgt [-o calc.txt]
+bin/gold-parser-generator dumpegt calc.egt [-o calc.txt]
 bin/gold-parser-generator <command> --help
 ```
 Exit codes: 0 success, 1 failure (bad grammar, conflicts, unreadable file), 2 invalid usage.
@@ -38,7 +41,7 @@ bin/gold-parser-generator skeleton calc.cgt templates/Java_-_Constants_Only.pgt 
 bin/gold-parser-generator skeleton calc.cgt templates/XML.pgt -o calc.xml
 ```
 `skeleton <grammar> <template> [-o file]` applies a template (`.pgt` GOLD program template, or `.peb` Pebble template) to a
-compiled grammar (`.cgt` or `.json`). All 15 templates in `templates/` work; the format is described in `docs/program-templates.md`.
+compiled grammar (`.cgt`, `.egt` or `.json`). All 15 templates in `templates/` work; the format is described in `docs/program-templates.md`.
 
 Template engines sit behind one interface, `com.goldparser.template.TemplateEngine`
 (`name()`, `templateExtensions()`, `generate(templateFile, request)`). `TemplateEngineRegistry` picks the engine by the
@@ -102,7 +105,7 @@ Pebble cannot measure the longest value in a loop.
                                   GrammarCompiler ── DfaTableBuilder  (regex → NFA → DFA)
                                         │          └─ LalrTableBuilder (LR(0) + lookahead propagation)
                                         ▼                    └─ ConflictResolutionStrategy
-                                 CompiledGrammar  ◀──▶ SerializationStrategy (CGT v1.0 | JSON | yours)
+                                 CompiledGrammar  ◀──▶ SerializationStrategy (CGT v1.0 | EGT v5.0 | JSON | yours)
                                         │
                   LalrParser ── LexicalAnalysis (DfaLexer) ── ParserPhase state machine
                                         ▼
@@ -118,12 +121,12 @@ Pebble cannot measure the longest value in a loop.
 | `generator` | `GrammarCompiler`, DFA + LALR(1) builders, conflict strategies, `GenerationListener` |
 | `engine` | `LalrParser`, `DfaLexer`, `Token`, `Reduction`, factories, listeners, results |
 | `engine.state` | State pattern: `Scan`, `Shift`, `Reduce`, `Goto`, `Accept`, `SyntaxError`, `LexicalError` phases |
-| `io` | `SerializationStrategy`, CGT v1.0 binary, JSON, `SerializationRegistry` |
+| `io` | `SerializationStrategy`, CGT v1.0 and EGT v5.0 binary formats (sharing `GoldRecords`), JSON, `SerializationRegistry` |
 | `visitor` | `ParseTreeVisitor`, `TreePrinter`, `SourceTextVisitor` |
 | `template` | `TemplateEngine` interface, `TemplateEngineRegistry`, `GenerationRequest`, shared `NameWords` / `TemplateFiles` / `Xml` |
 | `template.pgt` | the `.pgt` engine (parser, renderer, identifiers) and `PgtToPebbleConverter` |
 | `template.pebble` | the Pebble engine, its data model (`PebbleModel`), and the naming filters |
-| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `DumpCgtCommand`, `SkeletonCommand`, `Pgt2PebbleCommand`, `Arguments` |
+| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `DumpCgtCommand`, `DumpEgtCommand`, `SkeletonCommand`, `Pgt2PebbleCommand`, `Arguments` |
 | `demo` | `Main` and `ExpressionEvaluator` |
 
 ## Patterns and principles
@@ -151,5 +154,16 @@ attributes, `Type`/`Source` terminal attributes, nullable rules (`<>`), `!` and 
 * Lexical ties: literal (keyword) terminals beat pattern terminals; remaining ties go to the first declared, with a warning.
 * Default conflict policy is strict (as in GOLD). Precedence declarations are an extension: GOLD has none.
 * CGT v1.0 cannot store group attributes; groups are rebuilt from the `X Start/End/Line` names. JSON is lossless.
-* An EGT (v5) writer is not included; implement `SerializationStrategy` and register it to add one.
+* `compile` writes CGT by default; the extension of `-o` (`.cgt`, `.egt`, `.json`) or `--format` selects the format.
+* EGT v5.0 (`EgtSerializationStrategy`) stores groups natively. Details that differ from the in-memory model:
+  * the file has no start symbol; on load it is the nonterminal whose goto from the initial LALR state reaches the
+    accepting state;
+  * the file has no case-sensitivity flag (it is built into the DFA); this writer adds a `Case Sensitive` property
+    (index 8), which other engines ignore, and files without it load as case-insensitive, GOLD's default;
+  * character sets of Unicode planes other than 0 load as empty, because the model is limited to the BMP;
+  * a group without a container or end symbol (only possible after loading a CGT file) cannot be written;
+  * `dumpegt` also prints the properties stored in the file, such as `Generated By`, which the model has no field for.
+* The EGT writer's output was checked against the reference loader (`EgtGrammar.java`) for all sample grammars. No
+  EGT file produced by GOLD Builder itself was available, so reading such files is tested with a hand-built file that
+  follows the reference layout.
 * Characters are UTF-16 code units (BMP), as in GOLD's engines. No DFA minimisation and no error recovery.

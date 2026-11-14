@@ -2,6 +2,7 @@ target/
 out/
 *.cgt
 *.egt
+*.json
 *.class
 *.zip
 *.jar

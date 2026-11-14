@@ -55,7 +55,7 @@ public final class SkeletonCommand implements Command {
                 template (.peb, e.g. Constants.java.peb; see '%s pgt2pebble').
 
                 Arguments:
-                  <grammar>              Compiled grammar table: a .cgt or .json file
+                  <grammar>              Compiled grammar table: a .cgt, .egt or .json file
                                          (create one with '%s compile')
                   <template>             Template file (supported: %s)
 
@@ -98,7 +98,7 @@ public final class SkeletonCommand implements Command {
         try {
             return formats.load(file);
         } catch (IllegalArgumentException e) {
-            throw new UsageException("'" + file + "' is not a compiled grammar (.cgt or .json); "
+            throw new UsageException("'" + file + "' is not a compiled grammar (" + String.join(", ", formats.supportedExtensions().stream().map(ext -> "." + ext).toList()) + "); "
                     + "compile a .grm file first with '" + CommandLineRunner.PROGRAM + " compile'");
         }
     }

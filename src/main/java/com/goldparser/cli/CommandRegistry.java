@@ -19,6 +19,7 @@ public final class CommandRegistry {
         return new CommandRegistry()
                 .register(new CompileCommand())
                 .register(new DumpCgtCommand())
+                .register(new DumpEgtCommand())
                 .register(new SkeletonCommand())
                 .register(new Pgt2PebbleCommand());
     }

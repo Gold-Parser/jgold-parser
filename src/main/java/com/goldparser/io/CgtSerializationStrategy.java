@@ -19,8 +19,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,32 +32,36 @@ import java.util.List;
  */
 public final class CgtSerializationStrategy implements SerializationStrategy {
     private static final String HEADER = "GOLD Parser Tables/v1.0";
-    private static final Object EMPTY = new Object();
+    private static final Object EMPTY = GoldRecords.EMPTY;
 
     @Override public String formatName() { return "cgt"; }
     @Override public String fileExtension() { return "cgt"; }
 
     // ---------------------------------------------------------------------------------------------- write
 
+    private static void write(ByteArrayOutputStream out, char type, List<Object> values) {
+        GoldRecords.write(out, type, values, false);   // CGT integers are signed 16-bit
+    }
+
     @Override
     public void write(CompiledGrammar g, OutputStream out) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        writeString(buf, HEADER);
+        GoldRecords.writeString(buf, HEADER);
         GrammarProperties p = g.properties();
-        record(buf, 'P', List.of(p.name(), p.version(), p.author(), p.about(), p.caseSensitive(), g.startSymbolIndex()));
-        record(buf, 'T', List.of(g.symbols().size(), g.charSets().size(), g.productions().size(),
+        write(buf, 'P', List.of(p.name(), p.version(), p.author(), p.about(), p.caseSensitive(), g.startSymbolIndex()));
+        write(buf, 'T', List.of(g.symbols().size(), g.charSets().size(), g.productions().size(),
                 g.dfaStates().size(), g.lalrStates().size()));
-        record(buf, 'I', List.of(g.initialDfaState(), g.initialLalrState()));
+        write(buf, 'I', List.of(g.initialDfaState(), g.initialLalrState()));
         for (int i = 0; i < g.charSets().size(); i++) {
-            record(buf, 'C', List.of(i, g.charSet(i).toRawChars()));
+            write(buf, 'C', List.of(i, g.charSet(i).toRawChars()));
         }
         for (Symbol s : g.symbols()) {
-            record(buf, 'S', List.of(s.index(), s.name(), s.kind().code()));
+            write(buf, 'S', List.of(s.index(), s.name(), s.kind().code()));
         }
         for (Production pr : g.productions()) {
             List<Object> v = new ArrayList<>(List.of(pr.index(), pr.head(), EMPTY));
             v.addAll(pr.body());
-            record(buf, 'R', v);
+            write(buf, 'R', v);
         }
         for (int i = 0; i < g.dfaStates().size(); i++) {
             DfaState d = g.dfaState(i);
@@ -69,7 +71,7 @@ public final class CgtSerializationStrategy implements SerializationStrategy {
                 v.add(e.target());
                 v.add(EMPTY);
             }
-            record(buf, 'D', v);
+            write(buf, 'D', v);
         }
         for (int i = 0; i < g.lalrStates().size(); i++) {
             List<Object> v = new ArrayList<>(List.of(i, EMPTY));
@@ -79,55 +81,16 @@ public final class CgtSerializationStrategy implements SerializationStrategy {
                 v.add(a.target());
                 v.add(EMPTY);
             }
-            record(buf, 'L', v);
+            write(buf, 'L', v);
         }
         out.write(buf.toByteArray());
     }
 
-    private static void record(ByteArrayOutputStream out, char type, List<Object> values) {
-        out.write('M');
-        writeShort(out, values.size() + 1);
-        out.write('b');
-        out.write(type);
-        for (Object v : values) {
-            if (v == EMPTY) {
-                out.write('E');
-            } else if (v instanceof Boolean b) {
-                out.write('B');
-                out.write(b ? 1 : 0);
-            } else if (v instanceof Integer i) {
-                if (i < Short.MIN_VALUE || i > Short.MAX_VALUE) {
-                    throw new IllegalArgumentException("Value " + i + " does not fit CGT's 16-bit integers");
-                }
-                out.write('I');
-                writeShort(out, i);
-            } else {
-                out.write('S');
-                writeString(out, (String) v);
-            }
-        }
-    }
-
-    private static void writeShort(ByteArrayOutputStream out, int v) {
-        out.write(v & 0xFF);
-        out.write((v >> 8) & 0xFF);
-    }
-
-    private static void writeString(ByteArrayOutputStream out, String s) {
-        out.writeBytes((s + '\0').getBytes(StandardCharsets.UTF_16LE));
-    }
-
     // ----------------------------------------------------------------------------------------------- read
-
-    private record Rec(char type, List<Object> values) {
-        int i(int k) { return (Integer) values.get(k); }
-        String s(int k) { return (String) values.get(k); }
-        boolean b(int k) { return (Boolean) values.get(k); }
-    }
 
     @Override
     public CompiledGrammar read(InputStream in) throws IOException {
-        ByteBuffer bb = ByteBuffer.wrap(in.readAllBytes()).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer bb = GoldRecords.buffer(in.readAllBytes());
         try {
             return parse(bb);
         } catch (java.nio.BufferUnderflowException e) {
@@ -138,34 +101,11 @@ public final class CgtSerializationStrategy implements SerializationStrategy {
     }
 
     private CompiledGrammar parse(ByteBuffer bb) throws IOException {
-        String header = readString(bb);
+        String header = GoldRecords.readString(bb);
         if (!HEADER.equals(header)) {
             throw new IOException("Not a CGT v1.0 file; header was \"" + header + "\"");
         }
-        List<Rec> recs = new ArrayList<>();
-        while (bb.hasRemaining()) {
-            if ((bb.get() & 0xFF) != 'M') {
-                throw new IOException("Expected record marker 'M'");
-            }
-            int count = bb.getShort() - 1;
-            if (bb.get() != 'b') {
-                throw new IOException("Record must start with a byte type code");
-            }
-            char type = (char) (bb.get() & 0xFF);
-            List<Object> vals = new ArrayList<>(count);
-            for (int k = 0; k < count; k++) {
-                int t = bb.get() & 0xFF;
-                vals.add(switch (t) {
-                    case 'E' -> EMPTY;
-                    case 'b' -> bb.get() & 0xFF;
-                    case 'B' -> bb.get() != 0;
-                    case 'I' -> (int) bb.getShort();
-                    case 'S' -> readString(bb);
-                    default -> throw new IOException("Unknown value type '" + (char) t + "'");
-                });
-            }
-            recs.add(new Rec(type, vals));
-        }
+        List<GoldRecords.Rec> recs = GoldRecords.readAll(bb, false);
 
         GrammarProperties props = null;
         int[] counts = null;
@@ -177,7 +117,7 @@ public final class CgtSerializationStrategy implements SerializationStrategy {
         Production[] prods = null;
         DfaState[] dfa = null;
         LalrState[] lalr = null;
-        for (Rec r : recs) {
+        for (GoldRecords.Rec r : recs) {
             switch (r.type()) {
                 case 'P' -> {
                     props = new GrammarProperties(r.s(0), r.s(1), r.s(2), r.s(3), r.b(4));
@@ -238,14 +178,6 @@ public final class CgtSerializationStrategy implements SerializationStrategy {
                 .properties(props).symbols(symbolList).charSets(List.of(sets)).productions(List.of(prods))
                 .dfaStates(List.of(dfa)).lalrStates(List.of(lalr)).groups(rebuildGroups(symbolList))
                 .startSymbol(start).initialDfaState(initDfa).initialLalrState(initLalr).build();
-    }
-
-    private static String readString(ByteBuffer bb) {
-        StringBuilder sb = new StringBuilder();
-        for (char c = bb.getChar(); c != 0; c = bb.getChar()) {
-            sb.append(c);
-        }
-        return sb.toString();
     }
 
     /** Rebuilds groups from symbol names, since CGT v1.0 stores no group records. */

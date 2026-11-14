@@ -15,9 +15,10 @@ import java.util.Optional;
 public final class SerializationRegistry {
     private final Map<String, SerializationStrategy> byExtension = new LinkedHashMap<>();
 
-    /** @return a registry with the built-in CGT and JSON strategies */
+    /** @return a registry with the built-in CGT, EGT and JSON strategies */
     public static SerializationRegistry withDefaults() {
         return new SerializationRegistry().register(new CgtSerializationStrategy())
+                .register(new EgtSerializationStrategy())
                 .register(new JsonSerializationStrategy());
     }
 
@@ -25,6 +26,11 @@ public final class SerializationRegistry {
     public SerializationRegistry register(SerializationStrategy strategy) {
         byExtension.put(strategy.fileExtension().toLowerCase(Locale.ROOT), strategy);
         return this;
+    }
+
+    /** @return the registered file extensions in registration order, without dots */
+    public java.util.Set<String> supportedExtensions() {
+        return java.util.Collections.unmodifiableSet(byExtension.keySet());
     }
 
     /** @return the strategy for an extension such as {@code "cgt"} */
