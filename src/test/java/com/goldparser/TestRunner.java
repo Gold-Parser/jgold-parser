@@ -28,7 +28,10 @@ import com.goldparser.template.GenerationRequest;
 import com.goldparser.template.TemplateEngine;
 import com.goldparser.template.TemplateEngineRegistry;
 import com.goldparser.template.TemplateException;
+import com.goldparser.template.pebble.CaseConversions;
+import com.goldparser.template.pebble.PebbleTemplateEngine;
 import com.goldparser.template.pgt.PgtTemplateEngine;
+import com.goldparser.template.pgt.PgtToPebbleConverter;
 import com.goldparser.visitor.SourceTextVisitor;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -91,6 +94,7 @@ public final class TestRunner {
     }
 
     public static void main(String[] args) throws Exception {
+        System.setProperty("slf4j.internal.verbosity", "ERROR"); // Pebble logs through SLF4J; no backend is installed
         System.out.println("CharSet");
         test("union/minus/contains", () -> {
             CharSet a = CharSet.range('a', 'f').union(CharSet.of("xyz"));
@@ -510,6 +514,210 @@ public final class TestRunner {
             Cli h = cli.apply(new String[] {"skeleton", "--help"});
             eq(0, h.code());
             check(h.out().contains(".pgt") && h.out().contains("--output"), h.out());
+        });
+
+        System.out.println("Pebble naming filters");
+        test("case conversions of a grammar name", () -> {
+            String[][] expected = {
+                // input,            proper,     pascal,    camel,     kebab,      KEBAB,      snake,      SNAKE
+                {"Add Exp",          "Add Exp",  "AddExp",  "addExp",  "add-exp",  "ADD-EXP",  "add_exp",  "ADD_EXP"},
+                {"addExp",           "Add Exp",  "AddExp",  "addExp",  "add-exp",  "ADD-EXP",  "add_exp",  "ADD_EXP"},
+                {"HTTPServer",       "Http Server", "HttpServer", "httpServer", "http-server", "HTTP-SERVER", "http_server", "HTTP_SERVER"},
+                {"snake_case_word",  "Snake Case Word", "SnakeCaseWord", "snakeCaseWord", "snake-case-word", "SNAKE-CASE-WORD", "snake_case_word", "SNAKE_CASE_WORD"},
+                {"EOF",              "Eof",      "Eof",     "eof",     "eof",      "EOF",      "eof",      "EOF"},
+                {"+",                "Plus",     "Plus",    "plus",    "plus",     "PLUS",     "plus",     "PLUS"},
+                {"<=",               "Lteq",     "Lteq",    "lteq",    "lteq",     "LTEQ",     "lteq",     "LTEQ"},
+                {"Utf8 Text",        "Utf8 Text", "Utf8Text", "utf8Text", "utf8-text", "UTF8-TEXT", "utf8_text", "UTF8_TEXT"},
+            };
+            for (String[] row : expected) {
+                String in = row[0];
+                eq(row[1], CaseConversions.properCase(in));
+                eq(row[2], CaseConversions.pascalCase(in));
+                eq(row[3], CaseConversions.camelCase(in));
+                eq(row[4], CaseConversions.kebabCase(in));
+                eq(row[5], CaseConversions.kebabUpperCase(in));
+                eq(row[6], CaseConversions.snakeCase(in));
+                eq(row[7], CaseConversions.snakeUpperCase(in));
+            }
+            eq("ADD EXP", CaseConversions.uppercase("Add Exp"));
+            eq("add exp", CaseConversions.lowercase("Add Exp"));
+            eq(null, CaseConversions.pascalCase(null));
+            eq("", CaseConversions.snakeCase("   "));
+        });
+
+        CompiledGrammar tiny = compile("\"Name\" = 'Tiny Calc'\n\"Start Symbol\" = <Add Exp>\nNumber = {Digit}+\n<Add Exp> ::= <Add Exp> '+' Number | Number\n");
+        PebbleTemplateEngine pebbleEngine = new PebbleTemplateEngine();
+        java.util.function.BiFunction<String, String, String> pebble = (fileName, text) -> {
+            try {
+                Path dir = Files.createTempDirectory("peb");
+                Path t = dir.resolve(fileName);
+                Files.writeString(t, text);
+                return pebbleEngine.generate(t, GenerationRequest.forDirectory(tiny, dir, "tiny").withClock(fixed)).content();
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+        test("all nine filters work in a Pebble template", () -> {
+            String out = pebble.apply("t.txt.peb", "{{ grammar.name | ProperCase }}|{{ grammar.name | Uppercase }}|{{ grammar.name | Lowercase }}|"
+                    + "{{ grammar.name | PascalCase }}|{{ grammar.name | CamelCase }}|{{ grammar.name | KebabCase }}|"
+                    + "{{ grammar.name | KebabUpperCase }}|{{ grammar.name | SnakeCase }}|{{ grammar.name | SnakeUpperCase }}|{{ \"a<b\" | XmlEscape }}");
+            eq("Tiny Calc|TINY CALC|tiny calc|TinyCalc|tinyCalc|tiny-calc|TINY-CALC|tiny_calc|TINY_CALC|a&lt;b", out);
+        });
+        test("filters apply to every element of a list", () -> {
+            eq("Add_Exp-Plus-Number", pebble.apply("t.peb", "{{ rules[0].idParts | PascalCase | join(\"-\") | replace({\"AddExp\": \"Add_Exp\"}) }}"));
+            eq("ADDEXP_PLUS_NUMBER", pebble.apply("t.peb", "{{ rules[0].idParts | PascalCase | Uppercase | join(\"_\") }}"));
+        });
+
+        System.out.println("Pebble engine");
+        test("generates code from the grammar model", () -> {
+            String out = pebble.apply("t.java.peb", "class {{ grammar.name | PascalCase }} {\n{% for s in symbols %}\n  int {{ s.name | SnakeUpperCase }} = {{ s.index }};\n{% endfor %}\n}\n");
+            check(out.startsWith("class TinyCalc {\n  int EOF = 0;\n  int ERROR = 1;\n"), out);
+            check(out.contains("int PLUS = ") && out.contains("int ADD_EXP = "), out);
+            check(out.endsWith("}\n"), out);
+        });
+        test("model: rules, groups, tables and output variables", () -> {
+            eq("Add Exp -> Add Exp + Number", pebble.apply("t.peb", "{% for r in rules %}{% if r.index == 0 %}{{ r.head.name }} -> {% for s in r.symbols %}{{ s.name }}{{ loop.last ? \"\" : \" \" }}{% endfor %}{% endif %}{% endfor %}"));
+            eq("Tiny Calc|Add Exp|2|1", pebble.apply("t.peb", "{{ grammar.name }}|{{ grammar.startSymbolName }}|{{ rules | length }}|{{ rules[1].terminals | length }}"));
+            eq("6|0|1", pebble.apply("t.peb", "{{ symbols | length }}|{{ grammar.initialDfaState }}|{{ dfaStates[0].edges | length > 0 ? 1 : 0 }}"));
+        });
+        test("output file name and extension come from the template name", () -> {
+            Path dir = Files.createTempDirectory("peb");
+            Path t = dir.resolve("Constants.java.peb");
+            Files.writeString(t, "{{ output.file }}");
+            GeneratedFile f = pebbleEngine.generate(t, GenerationRequest.forDirectory(tiny, dir, "tiny"));
+            eq(dir.resolve("tiny.java"), f.path());
+            eq("tiny.java", f.content());
+            Path plain = dir.resolve("notes.peb");
+            Files.writeString(plain, "x");
+            eq(dir.resolve("tiny.txt"), pebbleEngine.generate(plain, GenerationRequest.forDirectory(tiny, dir, "tiny")).path());
+        });
+        test("output is not HTML-escaped", () -> {
+            eq("<b> & \"q\" 'x'", pebble.apply("t.peb", "<b> & \"q\" 'x'{{ \"\" }}"));
+            eq("a<b&c", pebble.apply("t.peb", "{{ \"a<b&c\" }}"));
+        });
+        test("mistakes fail with the template name and line", () -> {
+            try {
+                pebble.apply("broken.peb", "ok\n{{ nosuchvariable.x }}\n");
+                throw new AssertionError("expected TemplateException");
+            } catch (TemplateException e) {
+                check(e.getMessage().startsWith("broken.peb:") && e.getMessage().contains("nosuchvariable"), e.getMessage());
+            }
+        });
+
+        System.out.println("PGT to Pebble conversion");
+        PgtToPebbleConverter converter = new PgtToPebbleConverter();
+        java.util.function.Function<String, PgtToPebbleConverter.Result> convert = t -> converter.convert(t, "t.pgt");
+        test("loops, variables and delimiters", () -> {
+            String out = convert.apply("##FILE-EXTENSION java\n##DELIMITER ','\n##SYMBOLS\n  %Name%%Delimiter%\n##END-SYMBOLS\n").template();
+            check(out.contains("{% for symbol in symbols %}") && out.contains("{% endfor %}"), out);
+            check(out.contains("{{ symbol.name }}{{ loop.last ? \" \" : \",\" }}"), out);
+            eq("java", convert.apply("##FILE-EXTENSION .java\n").outputExtension());
+            eq("txt", convert.apply("text\n").outputExtension());
+        });
+        test("ID settings become filters, prefixes and separators", () -> {
+            String out = convert.apply("##ID-CASE UPPERCASE\n##ID-SEPARATOR '_'\n##ID-SYMBOL-PREFIX 'Symbol'\n##ID-RULE-PREFIX 'Rule'\n"
+                    + "##SYMBOLS\n%ID%\n##END-SYMBOLS\n##RULES\n%ID%\n##END-RULES\n").template();
+            check(out.contains("\"SYMBOL_\" ~ (symbol.name | PascalCase | Uppercase)"), out);
+            check(out.contains("\"RULE_\" ~ (rule.idParts | PascalCase | Uppercase | join(\"_\"))"), out);
+        });
+        test("text that Pebble would misread is escaped; lookalike variables are kept", () -> {
+            String text = "a {{ b }} {% c %} {# d #} {%Name%} printf(\"%s %d\") %Nope%\n";
+            String converted = convert.apply("##PARAMETERS\n" + text.replace("{%Name%}", "{x}") + "##END-PARAMETERS\n").template();
+            String generated = pebble.apply("t.peb", converted);
+            eq(text.replace("{%Name%}", "{x}"), generated);
+        });
+        test("padding is reported as a warning, not silently dropped", () -> {
+            PgtToPebbleConverter.Result r = convert.apply("##SYMBOLS\n%ID.Padded% = %Value.Padded%\n##END-SYMBOLS\n");
+            eq(1, r.warnings().size());
+            check(r.warnings().get(0).contains("Padded"), r.warnings().get(0));
+            check(r.template().contains("{{ symbol.index }}"), r.template());
+        });
+        test("malformed program templates are reported", () -> {
+            try {
+                convert.apply("##SYMBOLS\nnever closed\n");
+                throw new AssertionError("expected TemplateException");
+            } catch (TemplateException e) {
+                check(e.getMessage().contains("never closed"), e.getMessage());
+            }
+        });
+        test("every sample template converts to a Pebble template with identical output", () -> {
+            CompiledGrammar simple = GrammarCompiler.builder().conflictStrategy(new ShiftOverReduceStrategy())
+                    .build().compile(new MetaLanguageParser().parse(Path.of("samples/Simple.grm")));
+            List<CompiledGrammar> grammars = List.of(calc, withGroups, simple);   // Simple repeats rule names
+            int compared = 0;
+            try (Stream<Path> files = Files.list(Path.of("templates"))) {
+                for (Path t : files.filter(p -> p.toString().endsWith(".pgt")).sorted().toList()) {
+                    PgtToPebbleConverter.Result r = converter.convert(
+                            com.goldparser.template.TemplateFiles.readText(t), t.getFileName().toString());
+                    Path dir = Files.createTempDirectory("eq");
+                    Path converted = dir.resolve("T." + r.outputExtension() + ".peb");
+                    Files.writeString(converted, r.template());
+                    for (CompiledGrammar g : grammars) {
+                        GenerationRequest req = GenerationRequest.forFile(g, dir.resolve("out." + r.outputExtension())).withClock(fixed);
+                        // '.Padded' is the one documented difference, so horizontal whitespace is ignored
+                        String expected = pgt.generate(t, req).content().replace("\r\n", "\n").replaceAll("[ \t]+", "");
+                        String actual = pebbleEngine.generate(converted, req).content().replace("\r\n", "\n").replaceAll("[ \t]+", "");
+                        eq(expected, actual);
+                        compared++;
+                    }
+                }
+            }
+            eq(45, compared);
+        });
+        test("unpadded templates match exactly, line endings included", () -> {
+            Path dir = Files.createTempDirectory("eq");
+            Path pgtFile = dir.resolve("t.pgt");
+            Files.writeString(pgtFile, "##FILE-EXTENSION h\r\n##DELIMITER ','\r\n##ID-CASE UPPERCASE\r\n##ID-SYMBOL-PREFIX 'S_'\r\n"
+                    + "enum {\r\n##SYMBOLS\r\n  %ID% = %Value%%Delimiter% // %Description%\r\n##END-SYMBOLS\r\n};\r\n");
+            PgtToPebbleConverter.Result r = converter.convert(Files.readString(pgtFile), "t.pgt");
+            Path pebFile = dir.resolve("t.h.peb");
+            Files.writeString(pebFile, r.template());
+            GenerationRequest req = GenerationRequest.forFile(calc, dir.resolve("out.h")).withClock(fixed);
+            eq(pgt.generate(pgtFile, req).content(), pebbleEngine.generate(pebFile, req).content());
+        });
+        test("Pebble templates are found by the default registry", () -> {
+            TemplateEngineRegistry reg = TemplateEngineRegistry.withDefaults();
+            check(reg.forTemplate(Path.of("A.java.peb")).isPresent() && reg.forTemplate(Path.of("A.pebble")).isPresent(), "peb and pebble");
+            eq(Set.of("peb", "pebble", "pgt"), reg.supportedExtensions());
+        });
+
+        System.out.println("pgt2pebble command");
+        test("pgt2pebble then skeleton with the converted template", () -> {
+            Path dir = Files.createTempDirectory("p2p");
+            Path template = dir.resolve("Consts.pgt");
+            Files.copy(Path.of("templates/Java_-_Constants_Only.pgt"), template);
+            Cli c = cli.apply(new String[] {"pgt2pebble", template.toString()});
+            eq(0, c.code());
+            check(c.err().contains("Padded"), "padding warning goes to stderr: " + c.err());
+            Path converted = dir.resolve("Consts.java.peb");
+            check(Files.exists(converted), "default name is <template>.<extension>.peb");
+            Path cgt = dir.resolve("calc.cgt");
+            Files.write(cgt, new CgtSerializationStrategy().toBytes(calc));
+            eq(0, cli.apply(new String[] {"skeleton", cgt.toString(), converted.toString()}).code());
+            String viaPebble = Files.readString(dir.resolve("calc.java"));
+            eq(0, cli.apply(new String[] {"skeleton", cgt.toString(), template.toString(), "-o", dir.resolve("viaPgt.java").toString()}).code());
+            eq(Files.readString(dir.resolve("viaPgt.java")).replaceAll("[ \t]+", ""), viaPebble.replaceAll("[ \t]+", ""));
+            check(viaPebble.contains("SYMBOL_NUMBER"), viaPebble);
+        });
+        test("pgt2pebble honours -o and reports problems", () -> {
+            Path dir = Files.createTempDirectory("p2p");
+            Cli ok = cli.apply(new String[] {"pgt2pebble", "templates/C_-_Defines.pgt", "-o", dir.resolve("x.peb").toString()});
+            eq(0, ok.code());
+            check(Files.exists(dir.resolve("x.peb")), "-o");
+            eq(2, cli.apply(new String[] {"pgt2pebble"}).code());
+            eq(2, cli.apply(new String[] {"pgt2pebble", "a", "b"}).code());
+            eq(1, cli.apply(new String[] {"pgt2pebble", dir.resolve("missing.pgt").toString()}).code());
+            Path broken = dir.resolve("broken.pgt");
+            Files.writeString(broken, "##NOPE\n");
+            Cli bad = cli.apply(new String[] {"pgt2pebble", broken.toString()});
+            eq(1, bad.code());
+            check(bad.err().contains("Unknown tag"), bad.err());
+        });
+        test("pgt2pebble is listed and has help", () -> {
+            check(cli.apply(new String[0]).err().contains("pgt2pebble   Convert a GOLD program template (.pgt) to a Pebble template"), cli.apply(new String[0]).err());
+            Cli h = cli.apply(new String[] {"pgt2pebble", "--help"});
+            eq(0, h.code());
+            check(h.out().contains(".peb") && h.out().contains("--output"), h.out());
         });
 
         System.out.println("Sample grammars (compile with shift-over-reduce, then CGT round trip)");

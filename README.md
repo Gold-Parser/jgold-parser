@@ -1,22 +1,25 @@
-# GOLD-style LALR(1) Parser Generator & Runtime (Java 17+)
+# GOLD-style LALR(1) Parser Generator & Runtime (Java 21)
 
-A modular parser generator and runtime engine inspired by the GOLD Parser architecture. Zero third-party
-dependencies (tests use a tiny built-in runner).
+A modular parser generator and runtime engine inspired by the GOLD Parser architecture. The parser generator and
+runtime use only the JDK. The Pebble code generator uses [Pebble](https://pebbletemplates.io) 4.1.3, the project's only
+dependency.
 
-## Quick start
+## Build
 
 ```bash
-./build.sh          # compile + run the tests (JDK 17+ only; compiled at Java 17 language level)
-./build.sh run      # ... and run the arithmetic demo (com.goldparser.demo.Main)
-./build.sh run      # pass your own expressions: java -cp target/classes com.goldparser.demo.Main "1+2*3"
+mvn package                                   # compile, run the tests, build target/gold-parser-generator-1.0.0.jar
+java -jar target/gold-parser-generator-1.0.0.jar --help      # dependencies are in target/lib
 ```
-Maven users: `mvn package` then `java -jar target/gold-parser-generator-1.0.0.jar`.
+Requires JDK 21 and Maven. `mvn package` runs the test suite (81 checks, `com.goldparser.TestRunner`) in the `test` phase
+through `exec-maven-plugin`; skip it with `-Dexec.skip=true`.
+
+Without Maven: put the Pebble, slf4j-api and unbescape jars in `PEBBLE_CLASSPATH` and use `./build.sh` (or
+`./build.sh run` for the arithmetic demo, `com.goldparser.demo.Main`). With Maven installed, `./build.sh` finds the jars itself.
 
 ## Command line
 
 ```bash
-./build.sh                                   # once
-bin/gold-parser-generator                    # usage
+bin/gold-parser-generator                    # usage (after 'mvn package')
 bin/gold-parser-generator compile samples/calc.grm -o calc.cgt [--conflicts shift] [-v]
 bin/gold-parser-generator dumpcgt calc.cgt [-o calc.txt]
 bin/gold-parser-generator <command> --help
@@ -34,8 +37,8 @@ bin/gold-parser-generator compile samples/calc.grm -o calc.cgt
 bin/gold-parser-generator skeleton calc.cgt templates/Java_-_Constants_Only.pgt          # -> calc.java
 bin/gold-parser-generator skeleton calc.cgt templates/XML.pgt -o calc.xml
 ```
-`skeleton <grammar> <template> [-o file]` applies a GOLD program template (`.pgt`) to a compiled grammar (`.cgt` or
-`.json`). All 15 templates in `templates/` work; the format is described in `docs/program-templates.md`.
+`skeleton <grammar> <template> [-o file]` applies a template (`.pgt` GOLD program template, or `.peb` Pebble template) to a
+compiled grammar (`.cgt` or `.json`). All 15 templates in `templates/` work; the format is described in `docs/program-templates.md`.
 
 Template engines sit behind one interface, `com.goldparser.template.TemplateEngine`
 (`name()`, `templateExtensions()`, `generate(templateFile, request)`). `TemplateEngineRegistry` picks the engine by the
@@ -52,6 +55,44 @@ PGT behaviour worth knowing (details in the Javadoc of `IdentifierGenerator`, `S
   reconstruction of the GOLD Builder's output, not specified in the template documentation.
 * Templates are read as UTF-8 (falling back to ISO-8859-1) and output keeps the template's own line endings.
 * Group `%Advance%` is written as 0 (Token) / 1 (Character) and `%Ending%` as 0 (Open) / 1 (Closed).
+
+## Pebble templates
+
+`skeleton` also runs [Pebble](https://pebbletemplates.io) templates (`.peb` or `.pebble`), through
+`com.goldparser.template.pebble.PebbleTemplateEngine`, another implementation of the same `TemplateEngine` interface.
+The part of the file name before `.peb` selects the extension of the generated file: `Constants.java.peb` writes
+`<grammar>.java`; `notes.peb` writes `<grammar>.txt`.
+
+```
+class {{ grammar.name | PascalCase }}Symbols {
+{% for s in symbols %}
+  static final int {{ s.name | SnakeUpperCase }} = {{ s.index }};
+{% endfor %}
+}
+```
+
+Filters: `ProperCase` (Add Exp), `Uppercase`, `Lowercase`, `PascalCase` (AddExp), `CamelCase` (addExp), `KebabCase`
+(add-exp), `KebabUpperCase` (ADD-EXP), `SnakeCase` (add_exp), `SnakeUpperCase` (ADD_EXP), plus `XmlEscape`. Names are split
+into words at spaces, punctuation and case changes (`HTTPServer` = HTTP + Server); a punctuation-only name is spelled out
+(`+` = Plus, `<=` = Lteq). Applied to a list, a filter converts every element, so
+`{{ rule.idParts | PascalCase | join("_") }}` works. `Uppercase` and `Lowercase` change the text as it is.
+
+The data a template sees (plain maps and lists) is listed in the Javadoc of `PebbleModel`: `grammar`, `output`, `symbols`,
+`rules` (alias `productions`), `charSets`, `dfaStates`, `lalrStates` and `groups`. Output is not HTML-escaped, and an
+undefined variable is an error that names the template line. As everywhere in Pebble, the newline right after a tag
+(`{% ... %}`, `{{ ... }}`) is not output; end a line with an extra blank line when the last thing on it is `{{ ... }}`.
+
+### Converting a program template
+
+```bash
+bin/gold-parser-generator pgt2pebble templates/Java_-_Constants_Only.pgt     # -> Java_-_Constants_Only.java.peb
+bin/gold-parser-generator skeleton calc.cgt Java_-_Constants_Only.java.peb
+```
+`pgt2pebble` turns `##SYMBOLS` blocks into `{% for %}` loops, `%Variables%` into `{{ ... }}`, and the `##ID-*` and
+`##DELIMITER` settings into filters and `loop.last` expressions. All 15 sample templates convert to Pebble templates whose
+output equals the PGT engine's output for the calc, group and Simple sample grammars (including duplicate rule names);
+the test suite checks this. One difference is reported as a warning: `.Padded` values are written without padding, because
+Pebble cannot measure the longest value in a loop.
 
 ## Pipeline
 
@@ -79,8 +120,10 @@ PGT behaviour worth knowing (details in the Javadoc of `IdentifierGenerator`, `S
 | `engine.state` | State pattern: `Scan`, `Shift`, `Reduce`, `Goto`, `Accept`, `SyntaxError`, `LexicalError` phases |
 | `io` | `SerializationStrategy`, CGT v1.0 binary, JSON, `SerializationRegistry` |
 | `visitor` | `ParseTreeVisitor`, `TreePrinter`, `SourceTextVisitor` |
-| `template` / `template.pgt` | `TemplateEngine` interface, `TemplateEngineRegistry`, `GenerationRequest`; the `.pgt` engine (parser, renderer, identifiers) |
-| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `DumpCgtCommand`, `SkeletonCommand`, `Arguments` |
+| `template` | `TemplateEngine` interface, `TemplateEngineRegistry`, `GenerationRequest`, shared `NameWords` / `TemplateFiles` / `Xml` |
+| `template.pgt` | the `.pgt` engine (parser, renderer, identifiers) and `PgtToPebbleConverter` |
+| `template.pebble` | the Pebble engine, its data model (`PebbleModel`), and the naming filters |
+| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `DumpCgtCommand`, `SkeletonCommand`, `Pgt2PebbleCommand`, `Arguments` |
 | `demo` | `Main` and `ExpressionEvaluator` |
 
 ## Patterns and principles

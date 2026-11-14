@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
-# Launcher: run ./build.sh once, then use this script.
+# Launcher. Build first with 'mvn package' (puts Pebble in target/lib) or ./build.sh with PEBBLE_CLASSPATH set,
+# in which case pass the same PEBBLE_CLASSPATH here.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-exec java -cp "$ROOT/target/classes" com.goldparser.cli.GoldParserGenerator "$@"
+CP="$ROOT/target/classes:$ROOT/target/lib/*"
+[ -n "${PEBBLE_CLASSPATH:-}" ] && CP="$CP:$PEBBLE_CLASSPATH"
+exec java -cp "$CP" com.goldparser.cli.GoldParserGenerator "$@"

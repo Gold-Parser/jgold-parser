@@ -3,11 +3,11 @@ package com.goldparser.template.pgt;
 import com.goldparser.model.CompiledGrammar;
 import com.goldparser.model.Production;
 import com.goldparser.model.Symbol;
+import com.goldparser.template.NameWords;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -22,17 +22,6 @@ import java.util.Set;
  * </ul>
  */
 final class IdentifierGenerator {
-    private static final Map<Character, String> PUNCTUATION = Map.ofEntries(
-            Map.entry('!', "Exclam"), Map.entry('"', "Quote"), Map.entry('#', "Num"), Map.entry('$', "Dollar"),
-            Map.entry('%', "Percent"), Map.entry('&', "Amp"), Map.entry('\'', "Apos"), Map.entry('(', "Lparen"),
-            Map.entry(')', "Rparen"), Map.entry('*', "Times"), Map.entry('+', "Plus"), Map.entry(',', "Comma"),
-            Map.entry('-', "Minus"), Map.entry('.', "Dot"), Map.entry('/', "Div"), Map.entry(':', "Colon"),
-            Map.entry(';', "Semi"), Map.entry('<', "Lt"), Map.entry('=', "Eq"), Map.entry('>', "Gt"),
-            Map.entry('?', "Question"), Map.entry('@', "At"), Map.entry('[', "Lbracket"),
-            Map.entry(']', "Rbracket"), Map.entry('\\', "Backslash"), Map.entry('^', "Caret"),
-            Map.entry('_', "Underscore"), Map.entry('`', "Grave"), Map.entry('{', "Lbrace"),
-            Map.entry('|', "Pipe"), Map.entry('}', "Rbrace"), Map.entry('~', "Tilde"));
-
     private final RenderSettings settings;
 
     IdentifierGenerator(RenderSettings settings) {
@@ -102,19 +91,16 @@ final class IdentifierGenerator {
     }
 
     private String spellOut(String name) {
-        StringBuilder sb = new StringBuilder();
-        for (char c : name.toCharArray()) {
-            if (Character.isWhitespace(c)) {
-                continue;
-            }
-            String word = PUNCTUATION.getOrDefault(c, "X" + Integer.toHexString(c));
-            sb.append(sb.length() == 0 ? word : word.toLowerCase(Locale.ROOT));
-        }
-        return cased(sb.toString());
+        return cased(NameWords.spellOut(name));
     }
 
     private String cased(String word) {
-        switch (settings.idCase()) {
+        return applyCase(settings.idCase(), word);
+    }
+
+    /** @return {@code word} written in the given case; shared with the Pebble converter for static prefixes */
+    static String applyCase(IdCase idCase, String word) {
+        switch (idCase) {
             case UPPER: return word.toUpperCase(Locale.ROOT);
             case LOWER: return word.toLowerCase(Locale.ROOT);
             case PROPER:

@@ -51,12 +51,13 @@ public final class SkeletonCommand implements Command {
                 Usage: %s skeleton <grammar> <template> [options]
 
                 Generates source code (constants, case statements, table dumps, a starter program, ...)
-                by applying a program template to a compiled grammar.
+                by applying a template to a compiled grammar: a GOLD program template (.pgt) or a Pebble
+                template (.peb, e.g. Constants.java.peb; see '%s pgt2pebble').
 
                 Arguments:
                   <grammar>              Compiled grammar table: a .cgt or .json file
                                          (create one with '%s compile')
-                  <template>             Program template file (supported: %s)
+                  <template>             Template file (supported: %s)
 
                 Options:
                   -o, --output <file>    Output file (default: next to the grammar, named after it, with the
@@ -64,7 +65,7 @@ public final class SkeletonCommand implements Command {
                   -h, --help             Show this help
 
                 Exit codes: 0 success, 1 generation failed, 2 invalid usage.
-                """.formatted(CommandLineRunner.PROGRAM, CommandLineRunner.PROGRAM,
+                """.formatted(CommandLineRunner.PROGRAM, CommandLineRunner.PROGRAM, CommandLineRunner.PROGRAM,
                 String.join(", ", engines.supportedExtensions().stream().map(e -> "." + e).toList()));
     }
 

@@ -10,7 +10,8 @@ import com.goldparser.model.LalrState;
 import com.goldparser.model.LexicalGroup;
 import com.goldparser.model.Production;
 import com.goldparser.model.Symbol;
-import java.io.File;
+import com.goldparser.template.OutputInfo;
+import com.goldparser.template.Xml;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -86,12 +87,11 @@ final class ScopeFactory {
         v.put("charactermapping", "Windows-1252");
         v.put("generatedby", "gold-parser-generator");
         v.put("generateddate", LocalDateTime.now(clock).format(TIMESTAMP));
-        String fileName = outputFile.getFileName().toString();
-        int dot = fileName.lastIndexOf('.');
-        v.put("outputfile", fileName);
-        v.put("outputfilebase", dot > 0 ? fileName.substring(0, dot) : fileName);
-        v.put("outputfilepath", outputFile.toString());
-        v.put("outputpath", outputFile.getParent() == null ? "" : outputFile.getParent() + File.separator);
+        OutputInfo out = OutputInfo.of(outputFile);
+        v.put("outputfile", out.file());
+        v.put("outputfilebase", out.fileBase());
+        v.put("outputfilepath", out.filePath());
+        v.put("outputpath", out.path());
     }
 
     // ----- loop blocks: one scope per item ------------------------------------------------------------

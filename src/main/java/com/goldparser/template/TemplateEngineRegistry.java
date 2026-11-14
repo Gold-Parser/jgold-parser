@@ -1,5 +1,6 @@
 package com.goldparser.template;
 
+import com.goldparser.template.pebble.PebbleTemplateEngine;
 import com.goldparser.template.pgt.PgtTemplateEngine;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -13,9 +14,9 @@ import java.util.TreeSet;
 public final class TemplateEngineRegistry {
     private final Map<String, TemplateEngine> byExtension = new LinkedHashMap<>();
 
-    /** @return a registry containing the built-in engines (currently GOLD program templates, {@code .pgt}) */
+    /** @return a registry with the built-in engines: GOLD program templates ({@code .pgt}) and Pebble ({@code .peb}) */
     public static TemplateEngineRegistry withDefaults() {
-        return new TemplateEngineRegistry().register(new PgtTemplateEngine());
+        return new TemplateEngineRegistry().register(new PgtTemplateEngine()).register(new PebbleTemplateEngine());
     }
 
     /**

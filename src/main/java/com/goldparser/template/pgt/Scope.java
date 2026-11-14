@@ -1,5 +1,6 @@
 package com.goldparser.template.pgt;
 
+import com.goldparser.template.Xml;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
