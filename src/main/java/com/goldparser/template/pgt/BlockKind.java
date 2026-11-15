@@ -50,6 +50,10 @@ enum BlockKind {
     }
 
     /**
+     * Where each block may be placed, as in GOLD Builder: the three loops over symbols, rules and groups may stand
+     * alone or inside their table; the loops over character sets, DFA states and LALR states only inside their table;
+     * the rest are nested inside their parent loop. Parameters and the tables are top-level only.
+     *
      * @param parent the enclosing block, or {@code null} at the top level
      * @return whether this block may be placed there
      */
@@ -62,10 +66,10 @@ enum BlockKind {
             case NESTED_GROUPS: return parent == GROUPS;
             case SYMBOLS: return parent == null || parent == SYMBOL_TABLE;
             case RULES: return parent == null || parent == RULE_TABLE;
-            case CHAR_SETS: return parent == null || parent == CHAR_SET_TABLE;
-            case DFA_STATES: return parent == null || parent == DFA_TABLE;
-            case LALR_STATES: return parent == null || parent == LALR_TABLE;
             case GROUPS: return parent == null || parent == GROUP_TABLE;
+            case CHAR_SETS: return parent == CHAR_SET_TABLE;
+            case DFA_STATES: return parent == DFA_TABLE;
+            case LALR_STATES: return parent == LALR_TABLE;
             default: return parent == null;
         }
     }

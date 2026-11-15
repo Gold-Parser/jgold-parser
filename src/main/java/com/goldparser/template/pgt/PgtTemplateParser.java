@@ -10,17 +10,31 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Parses GOLD program template text into a {@link PgtTemplate}. A line whose first non-blank characters are
- * {@code ##} followed by an upper-case word is a tag line and never reaches the output; every other line is
- * literal text. Malformed structure (unknown tags, unbalanced or misplaced blocks) is reported with line numbers.
+ * Parses GOLD program template text into a {@link PgtTemplate}, using the rules of GOLD Builder's own reader:
+ * <ul>
+ *   <li>a line is a tag line if it <em>starts</em> with {@code ##} in the first column; an indented {@code ##} is
+ *       ordinary text. Everything after the tag name is its value;</li>
+ *   <li>a value is trimmed, and a value wrapped in single quotes loses them and is trimmed again; there is no
+ *       escape for a quote inside ({@code '''} is one quote character);</li>
+ *   <li>a tag with a value is a one-line directive (a setting or a header field), a tag without one opens a block
+ *       that a matching {@code ##END-...} line closes;</li>
+ *   <li>blocks may only be placed where {@link BlockKind#mayAppearIn} allows, settings may not appear inside
+ *       {@code ##PARAMETERS}, and header fields only at the top level.</li>
+ * </ul>
+ * Where GOLD would misread a malformed line (a setting without a value opens a block that swallows the rest of the
+ * file; a mismatched {@code ##END-} closes whatever is open), this parser reports the line instead.
  */
 final class PgtTemplateParser {
-    private static final Pattern TAG_LINE = Pattern.compile("##([A-Za-z][A-Za-z-]*)(?:\\s+(.*))?");
-    private static final Set<String> METADATA_TAGS = Set.of(
+    private static final Pattern TAG_NAME = Pattern.compile("[A-Za-z][A-Za-z-]*");
+    private static final Set<String> HEADER_TAGS = Set.of(
             "TEMPLATE-NAME", "LANGUAGE", "ENGINE-NAME", "SYSTEM-VERSION", "AUTHOR", "FILE-EXTENSION");
+
+    /** A tag line: its upper-cased name, whether it carries a value, and the cleaned value. */
+    private record TagLine(String name, boolean hasValue, String value) { }
 
     /** An open block while parsing. */
     private static final class Frame {
@@ -52,50 +66,53 @@ final class PgtTemplateParser {
         Deque<Frame> stack = new ArrayDeque<>();
         Frame root = new Frame(null, null, 0);
         stack.push(root);
-        Map<String, String> metadata = new HashMap<>();
+        Map<String, String> header = new HashMap<>();
         StringBuilder notes = null;
         int notesLine = 0;
 
         for (int i = 0; i < count; i++) {
             int lineNo = i + 1;
             String line = lines[i];
-            Optional<String[]> tag = tagOf(line);
 
-            if (notes != null) {
-                if (tag.isPresent() && tag.get()[0].equals("END-NOTES")) {
-                    metadata.put("NOTES", notes.toString());
+            if (notes != null) {   // the body of a ##NOTES block is free text up to ##END-NOTES
+                if (line.stripTrailing().equalsIgnoreCase("##END-NOTES")) {
+                    header.put("NOTES", notes.toString());
                     notes = null;
                 } else {
                     notes.append(notes.length() == 0 ? "" : "\n").append(line);
                 }
                 continue;
             }
+            Optional<TagLine> tag = tagOf(line, lineNo);
             if (tag.isEmpty()) {
                 stack.peek().children.add(new PgtTemplate.Text(line));
                 continue;
             }
 
-            String name = tag.get()[0];
-            String value = unquote(tag.get()[1]);
-            if (name.equals("NOTES")) {
-                notes = new StringBuilder();
-                notesLine = lineNo;
-            } else if (METADATA_TAGS.contains(name)) {
-                metadata.put(name, value);
-            } else if (Setting.forTag(name).isPresent()) {
-                Setting setting = Setting.forTag(name).get();
-                try {
-                    RenderSettings.defaults().with(setting, value); // validate now, to report the line
-                } catch (IllegalArgumentException e) {
-                    throw error(lineNo, e.getMessage());
+            TagLine t = tag.get();
+            Frame current = stack.peek();
+            if (t.name().equals("NOTES")) {
+                if (t.hasValue()) {
+                    header.put("NOTES", t.value());
+                } else {
+                    notes = new StringBuilder();
+                    notesLine = lineNo;
                 }
-                stack.peek().children.add(new PgtTemplate.SettingDirective(setting, value));
-            } else if (name.startsWith("END-")) {
-                closeBlock(stack, name, lineNo);
-            } else if (BlockKind.forTag(name).isPresent()) {
-                openBlock(stack, BlockKind.forTag(name).get(), name, lineNo);
+            } else if (HEADER_TAGS.contains(t.name())) {
+                requireTopLevel(t, current, lineNo);
+                requireValue(t, lineNo);
+                header.put(t.name(), t.value());
+            } else if (Setting.forTag(t.name()).isPresent()) {
+                addSetting(Setting.forTag(t.name()).get(), t, current, lineNo);
+            } else if (t.name().startsWith("END-")) {
+                closeBlock(stack, t.name(), lineNo);
+            } else if (BlockKind.forTag(t.name()).isPresent()) {
+                if (t.hasValue()) {
+                    throw error(lineNo, "##" + t.name() + " opens a block and takes no value");
+                }
+                openBlock(stack, BlockKind.forTag(t.name()).get(), t.name(), lineNo);
             } else {
-                throw error(lineNo, "Unknown tag ##" + name);
+                throw error(lineNo, "Unknown tag ##" + t.name());
             }
         }
         if (notes != null) {
@@ -105,21 +122,66 @@ final class PgtTemplateParser {
             Frame open = stack.peek();
             throw error(open.line, "##" + open.tag + " is never closed with ##END-" + open.tag);
         }
-
-        return new PgtTemplate(header(metadata), root.children, separator);
+        return new PgtTemplate(header(header), root.children, separator);
     }
 
-    private static Optional<String[]> tagOf(String line) {
-        String trimmed = line.strip();
-        if (!trimmed.startsWith("##")) {
+    /**
+     * @return the tag on this line, or empty for text. Only a line that begins with {@code ##} in column 0 is a tag.
+     */
+    private static Optional<TagLine> tagOf(String line, int lineNo) {
+        if (!line.startsWith("##")) {
             return Optional.empty();
         }
-        java.util.regex.Matcher m = TAG_LINE.matcher(trimmed);
-        if (!m.matches()) {
-            return Optional.empty();
+        String body = line.substring(2).stripTrailing();   // the name starts right after "##": "## x" has no name
+        int space = indexOfWhitespace(body);
+        String name = space < 0 ? body : body.substring(0, space);
+        if (!TAG_NAME.matcher(name).matches()) {
+            throw error(lineNo, "Malformed tag line: a '##' in the first column must be followed by a tag name");
         }
-        String rest = m.group(2) == null ? "" : m.group(2).strip();
-        return Optional.of(new String[] {m.group(1).toUpperCase(Locale.ROOT), rest});
+        String rest = space < 0 ? "" : body.substring(space).strip();
+        return Optional.of(new TagLine(name.toUpperCase(Locale.ROOT), !rest.isEmpty(), clean(rest)));
+    }
+
+    private static int indexOfWhitespace(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isWhitespace(s.charAt(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** GOLD's value cleaning: if the (trimmed) value is wrapped in single quotes, drop them and trim again. */
+    private static String clean(String value) {
+        if (value.length() >= 2 && value.startsWith("'") && value.endsWith("'")) {
+            return value.substring(1, value.length() - 1).strip();
+        }
+        return value;
+    }
+
+    private void addSetting(Setting setting, TagLine tag, Frame current, int lineNo) {
+        requireValue(tag, lineNo);
+        if (current.kind == BlockKind.PARAMETERS) {
+            throw error(lineNo, "##" + tag.name() + " is not allowed inside ##" + current.tag);
+        }
+        try {
+            RenderSettings.defaults().with(setting, tag.value());   // validate now, to report the line
+        } catch (IllegalArgumentException e) {
+            throw error(lineNo, e.getMessage());
+        }
+        current.children.add(new PgtTemplate.SettingDirective(setting, tag.value()));
+    }
+
+    private static void requireValue(TagLine tag, int lineNo) {
+        if (!tag.hasValue()) {
+            throw error(lineNo, "##" + tag.name() + " needs a value (use '' for an empty one)");
+        }
+    }
+
+    private static void requireTopLevel(TagLine tag, Frame current, int lineNo) {
+        if (current.kind != null) {
+            throw error(lineNo, "##" + tag.name() + " is only allowed at the top level, not inside ##" + current.tag);
+        }
     }
 
     private void openBlock(Deque<Frame> stack, BlockKind kind, String tag, int line) {
@@ -151,14 +213,6 @@ final class PgtTemplateParser {
         return new TemplateHeader(m.getOrDefault("TEMPLATE-NAME", ""), m.getOrDefault("LANGUAGE", ""),
                 m.getOrDefault("ENGINE-NAME", ""), m.getOrDefault("SYSTEM-VERSION", ""),
                 m.getOrDefault("AUTHOR", ""), ext.isEmpty() ? "txt" : ext, m.getOrDefault("NOTES", ""));
-    }
-
-    /** Removes surrounding single quotes; {@code ''} inside quotes stands for one quote. */
-    private static String unquote(String value) {
-        if (value.length() >= 2 && value.startsWith("'") && value.endsWith("'")) {
-            return value.substring(1, value.length() - 1).replace("''", "'");
-        }
-        return value;
     }
 
     private static TemplateException error(int line, String message) {

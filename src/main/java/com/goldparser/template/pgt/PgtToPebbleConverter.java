@@ -12,7 +12,10 @@ import java.util.Optional;
  *   <li>{@code ##SYMBOLS ... ##END-SYMBOLS} becomes {@code {% for symbol in symbols %} ... {% endfor %}};
  *       non-loop blocks (parameters, table headers) only decide which variables are in scope;</li>
  *   <li>{@code %Index%}, {@code %Name%}, ... become {@code {{ symbol.index }}}, {@code {{ grammar.name }}}, ...;
- *       {@code %ID%} becomes a name built with the naming filters, from the template's {@code ##ID-*} settings;</li>
+ *       {@code %ID%} becomes a name built like {@link IdentifierGenerator} builds it, from the template's
+ *       {@code ##ID-*} settings: the model's identifier fields ({@code symbol.identifier}, {@code rule.idParts}),
+ *       the {@code Uppercase}, {@code Lowercase} or {@code Capitalized} filter for the case, and the ordinal that
+ *       keeps duplicate names apart;</li>
  *   <li>{@code ##DELIMITER} is written into the template: {@code %Delimiter%} becomes
  *       {@code {{ loop.last ? " " : "," }}}; the other settings are applied during conversion;</li>
  *   <li>text that would confuse Pebble ({@code {{}, {@code {%}, {@code {#}) is escaped; text that only looks like a
@@ -202,7 +205,10 @@ public final class PgtToPebbleConverter {
                     if (key.equals("id")) {
                         return Optional.of(identifier(v, false, s, s.symbolPrefix()));
                     }
-                    return field(v, key, "index", "index", "value", "index", "name", "name", "kind", "kind",
+                    if (key.equals("group")) {   // the group index, or the ##UNSET-VALUE text when there is none
+                        return Optional.of(v + ".group | default(" + quote(s.unsetValue()) + ")");
+                    }
+                    return field(v, key, "index", "index", "value", "index", "name", "name", "kind", "legacyKind",
                             "type", "kind", "description", "description");
                 case RULES:
                     if (key.equals("id")) {
@@ -280,28 +286,37 @@ public final class PgtToPebbleConverter {
         // ----- identifiers, delimiters, literals -------------------------------------------------------
 
         /**
-         * The Pebble form of {@code %ID%}: the prefix and separator written out, then the name (the symbol name, or
-         * for a rule the head and terminals joined by the separator) converted with the naming filters. A rule
-         * that repeats an earlier rule's name gets the separator and its ordinal appended, as the PGT engine does.
+         * The Pebble form of {@code %ID%}, built the way {@link IdentifierGenerator} builds the name: the converted
+         * prefix and separator written out, then the identifier text from the model ({@code symbol.identifier}, or
+         * {@code rule.idParts} joined by the separator, or only {@code rule.idHead} when rule bodies are off) in the
+         * {@code ##ID-CASE}, and the ordinal that keeps duplicates apart (appended with no separator, only when it
+         * is 2 or more).
          */
-        private static String identifier(String variable, boolean rule, RenderSettings s, String prefix) {
-            StringBuilder filters = new StringBuilder("PascalCase");
-            if (s.idCase() == IdCase.UPPER) {
-                filters.append(" | Uppercase");
-            } else if (s.idCase() == IdCase.LOWER) {
-                filters.append(" | Lowercase");
-            }
-            String converted = rule
-                    ? variable + ".idParts | " + filters + " | join(" + quote(s.idSeparator()) + ")"
-                    : variable + ".name | " + filters;
-            String name = prefix.isEmpty()
-                    ? "(" + converted + ")"
-                    : quote(IdentifierGenerator.applyCase(s.idCase(), prefix) + s.idSeparator()) + " ~ (" + converted + ")";
+        private static String identifier(String variable, boolean rule, RenderSettings s, String rawPrefix) {
+            String filter = caseFilter(s.idCase());
+            String ordinal = variable + (rule && !s.idUseRuleBody() ? ".idHeadOrdinal" : ".idOrdinal");
+            String body;
             if (!rule) {
-                return name;
+                body = "(" + variable + ".identifier" + filter + ")";
+            } else if (s.idUseRuleBody()) {
+                body = "(" + variable + ".idParts" + filter + " | join(" + quote(s.idSeparator()) + "))";
+            } else {
+                body = "(" + variable + ".idHead" + filter + ")";
             }
-            return name + " ~ (" + variable + ".idOrdinal > 1 ? (" + quote(s.idSeparator()) + " ~ " + variable
-                    + ".idOrdinal) : \"\")";
+            String prefix = IdentifierGenerator.prefix(s, rawPrefix);
+            return (prefix.isEmpty() ? "" : quote(prefix) + " ~ ") + body
+                    + " ~ (" + ordinal + " > 1 ? " + ordinal + " : \"\")";
+        }
+
+        /** The filter that applies an {@link IdCase} to identifier text. GOLD's camel case is all lower case. */
+        private static String caseFilter(IdCase idCase) {
+            switch (idCase) {
+                case UPPER: return " | Uppercase";
+                case LOWER:
+                case CAMEL: return " | Lowercase";
+                case PROPER: return " | Capitalized";
+                default: return "";
+            }
         }
 
         private static String delimiter(RenderSettings s) {

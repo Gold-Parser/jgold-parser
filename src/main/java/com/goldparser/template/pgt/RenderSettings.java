@@ -1,14 +1,29 @@
 package com.goldparser.template.pgt;
 
+import java.util.Locale;
+
 /**
- * Immutable set of generation options. A {@code ##TAG value} directive produces a modified copy, which is how
- * scoping works: a block renders with its own copy and the enclosing options are left untouched.
+ * Immutable set of generation options. A {@code ##TAG value} directive produces a modified copy.
+ *
+ * @param idCase        {@code ##ID-CASE}, default {@link IdCase#AS_IS}
+ * @param idSeparator   {@code ##ID-SEPARATOR}, default empty
+ * @param symbolPrefix  {@code ##ID-SYMBOL-PREFIX}, default empty
+ * @param rulePrefix    {@code ##ID-RULE-PREFIX}, default empty
+ * @param idUseRuleBody {@code ##ID-USE-RULE-BODY}: whether rule names include the terminals of the body; anything
+ *                      but {@code False} means yes
+ * @param delimiter     {@code ##DELIMITER}, default empty
+ * @param rangeChars    {@code ##RANGE-CHARS}, default {@code ..}
+ * @param trueValue     {@code ##TRUE-VALUE}, default {@code True}
+ * @param falseValue    {@code ##FALSE-VALUE}, default {@code False}
+ * @param unsetValue    {@code ##UNSET-VALUE}: what a variable without a value (a symbol that is in no group) shows,
+ *                      default empty
  */
 record RenderSettings(IdCase idCase, String idSeparator, String symbolPrefix, String rulePrefix,
-                      String delimiter, String rangeChars, String trueValue, String falseValue) {
+                      boolean idUseRuleBody, String delimiter, String rangeChars, String trueValue,
+                      String falseValue, String unsetValue) {
 
     static RenderSettings defaults() {
-        return new RenderSettings(IdCase.PROPER, "", "", "", "", "..", "True", "False");
+        return new RenderSettings(IdCase.AS_IS, "", "", "", true, "", "..", "True", "False", "");
     }
 
     /**
@@ -20,29 +35,36 @@ record RenderSettings(IdCase idCase, String idSeparator, String symbolPrefix, St
     RenderSettings with(Setting setting, String value) {
         switch (setting) {
             case ID_CASE:
-                return new RenderSettings(IdCase.parse(value), idSeparator, symbolPrefix, rulePrefix,
-                        delimiter, rangeChars, trueValue, falseValue);
+                return new RenderSettings(IdCase.parse(value), idSeparator, symbolPrefix, rulePrefix, idUseRuleBody,
+                        delimiter, rangeChars, trueValue, falseValue, unsetValue);
             case ID_SEPARATOR:
-                return new RenderSettings(idCase, value, symbolPrefix, rulePrefix, delimiter, rangeChars,
-                        trueValue, falseValue);
+                return new RenderSettings(idCase, value, symbolPrefix, rulePrefix, idUseRuleBody,
+                        delimiter, rangeChars, trueValue, falseValue, unsetValue);
             case ID_SYMBOL_PREFIX:
-                return new RenderSettings(idCase, idSeparator, value, rulePrefix, delimiter, rangeChars,
-                        trueValue, falseValue);
+                return new RenderSettings(idCase, idSeparator, value, rulePrefix, idUseRuleBody,
+                        delimiter, rangeChars, trueValue, falseValue, unsetValue);
             case ID_RULE_PREFIX:
-                return new RenderSettings(idCase, idSeparator, symbolPrefix, value, delimiter, rangeChars,
-                        trueValue, falseValue);
+                return new RenderSettings(idCase, idSeparator, symbolPrefix, value, idUseRuleBody,
+                        delimiter, rangeChars, trueValue, falseValue, unsetValue);
+            case ID_USE_RULE_BODY:
+                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix,
+                        !value.strip().toUpperCase(Locale.ROOT).equals("FALSE"),
+                        delimiter, rangeChars, trueValue, falseValue, unsetValue);
             case DELIMITER:
-                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix, value, rangeChars,
-                        trueValue, falseValue);
+                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix, idUseRuleBody,
+                        value, rangeChars, trueValue, falseValue, unsetValue);
             case RANGE_CHARS:
-                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix, delimiter, value,
-                        trueValue, falseValue);
+                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix, idUseRuleBody,
+                        delimiter, value, trueValue, falseValue, unsetValue);
             case TRUE_VALUE:
-                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix, delimiter, rangeChars,
-                        value, falseValue);
+                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix, idUseRuleBody,
+                        delimiter, rangeChars, value, falseValue, unsetValue);
             case FALSE_VALUE:
-                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix, delimiter, rangeChars,
-                        trueValue, value);
+                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix, idUseRuleBody,
+                        delimiter, rangeChars, trueValue, value, unsetValue);
+            case UNSET_VALUE:
+                return new RenderSettings(idCase, idSeparator, symbolPrefix, rulePrefix, idUseRuleBody,
+                        delimiter, rangeChars, trueValue, falseValue, value);
             default:
                 throw new IllegalStateException("Unhandled setting " + setting);
         }

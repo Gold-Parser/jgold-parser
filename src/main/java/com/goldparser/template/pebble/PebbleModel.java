@@ -8,7 +8,10 @@ import com.goldparser.model.LalrState;
 import com.goldparser.model.LexicalGroup;
 import com.goldparser.model.Production;
 import com.goldparser.model.Symbol;
+import com.goldparser.model.SymbolKind;
+import com.goldparser.template.NameWords;
 import com.goldparser.template.OutputInfo;
+import com.goldparser.template.SymbolGroups;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -19,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalInt;
 
 /**
  * Builds the data a Pebble template sees. Everything is plain maps and lists, so templates reach it with
@@ -28,11 +32,16 @@ import java.util.Map;
  *   <li>{@code grammar}: name, version, author, about, caseSensitive, startSymbol, startSymbolName,
  *       initialDfaState, initialLalrState, characterSet, characterMapping, generatedBy, generatedDate</li>
  *   <li>{@code output}: file, fileBase, filePath, path</li>
- *   <li>{@code symbols}: index, name, kind, kindName, description, terminal, nonTerminal</li>
+ *   <li>{@code symbols}: index, name, identifier (the name as GOLD turns it into identifier text: spaces dropped,
+ *       punctuation spelled out, e.g. {@code AddExp}, {@code Plus}), idOrdinal (1 for the first symbol with this
+ *       identifier ignoring case, 2 for the next, ...), kind (the type code), legacyKind (as kind, but 6 for the start
+ *       symbol of a {@code Comment Line} group), kindName, group (index of the group the symbol belongs to, or null),
+ *       description, terminal, nonTerminal</li>
  *   <li>{@code rules} (also {@code productions}): index, description, head (a symbol), nonterminalIndex,
- *       symbolCount, symbols, terminals (the terminal symbols of the body), idParts (head name followed by the
- *       terminal names, the raw material of constant names), idOrdinal (1 for the first rule with these
- *       idParts, 2 for the next, ...; use it to keep constant names unique)</li>
+ *       symbolCount, symbols, terminals (the content terminals of the body), idHead (the head as identifier text,
+ *       hyphens dropped), idParts (idHead followed by the identifier text of each content terminal: the raw material
+ *       of constant names), idOrdinal and idHeadOrdinal (1 for the first rule with these idParts, or this idHead,
+ *       ignoring case; 2 for the next, ...; append them to keep constant names unique)</li>
  *   <li>{@code charSets}: index, charCount, chars (code points), ranges ({@code lo, hi, count}), rangeParts
  *       (strings such as {@code 48..57}), charsXml</li>
  *   <li>{@code dfaStates}: index, acceptIndex, edgeCount, edges ({@code charSetIndex, target})</li>
@@ -54,17 +63,15 @@ public final class PebbleModel {
      */
     public static Map<String, Object> create(CompiledGrammar grammar, Path outputFile, Clock clock) {
         List<Map<String, Object>> symbols = new ArrayList<>();
+        Map<String, Integer> symbolNames = new HashMap<>();
         for (Symbol s : grammar.symbols()) {
-            symbols.add(symbol(s));
+            symbols.add(symbol(grammar, s, symbolNames));
         }
         List<Map<String, Object>> rules = new ArrayList<>();
-        Map<List<Object>, Integer> occurrences = new HashMap<>();
+        Map<List<String>, Integer> ruleNames = new HashMap<>();
+        Map<String, Integer> ruleHeads = new HashMap<>();
         for (Production p : grammar.productions()) {
-            Map<String, Object> rule = rule(grammar, p, symbols);
-            @SuppressWarnings("unchecked")
-            List<Object> parts = (List<Object>) rule.get("idParts");
-            rule.put("idOrdinal", occurrences.merge(parts, 1, Integer::sum));
-            rules.add(rule);
+            rules.add(rule(grammar, p, symbols, ruleNames, ruleHeads));
         }
 
         Map<String, Object> model = new LinkedHashMap<>();
@@ -108,30 +115,45 @@ public final class PebbleModel {
         return m;
     }
 
-    private static Map<String, Object> symbol(Symbol s) {
+    /** Counts how often a name (ignoring letter case) was used so far: 1 for the first, 2 for the next, ... */
+    private static <K> int occurrence(Map<K, Integer> seen, K key) {
+        return seen.merge(key, 1, Integer::sum);
+    }
+
+    private static Map<String, Object> symbol(CompiledGrammar g, Symbol s, Map<String, Integer> names) {
+        String identifier = NameWords.identifier(s.name(), false);
+        OptionalInt group = SymbolGroups.groupOf(g, s.index());
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("index", s.index());
         m.put("name", s.name());
+        m.put("identifier", identifier);
+        m.put("idOrdinal", occurrence(names, identifier.toLowerCase(Locale.ROOT)));
         m.put("kind", s.kind().code());
+        m.put("legacyKind", SymbolGroups.kind(g, s));
         m.put("kindName", s.kind().name());
+        m.put("group", group.isPresent() ? (Object) group.getAsInt() : null);
         m.put("description", s.displayName());
         m.put("terminal", s.isTerminalLike());
         m.put("nonTerminal", s.isNonTerminal());
         return m;
     }
 
-    private static Map<String, Object> rule(CompiledGrammar g, Production p, List<Map<String, Object>> symbols) {
+    private static Map<String, Object> rule(CompiledGrammar g, Production p, List<Map<String, Object>> symbols,
+                                            Map<List<String>, Integer> names, Map<String, Integer> heads) {
         List<Object> body = new ArrayList<>();
         List<Object> terminals = new ArrayList<>();
+        String head = NameWords.identifier(g.symbol(p.head()).name(), true);
         List<Object> idParts = new ArrayList<>();
-        idParts.add(g.symbol(p.head()).name());
+        idParts.add(head);
         for (int index : p.body()) {
             body.add(symbols.get(index));
-            if (g.symbol(index).isTerminalLike()) {
+            if (g.symbol(index).kind() == SymbolKind.TERMINAL) {   // GOLD names rules after content terminals only
                 terminals.add(symbols.get(index));
-                idParts.add(g.symbol(index).name());
+                idParts.add(NameWords.identifier(g.symbol(index).name(), false));
             }
         }
+        List<String> key = new ArrayList<>();
+        idParts.forEach(part -> key.add(((String) part).toLowerCase(Locale.ROOT)));
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("index", p.index());
         m.put("description", g.format(p));
@@ -140,7 +162,10 @@ public final class PebbleModel {
         m.put("symbolCount", p.size());
         m.put("symbols", body);
         m.put("terminals", terminals);
+        m.put("idHead", head);
         m.put("idParts", idParts);
+        m.put("idOrdinal", occurrence(names, key));
+        m.put("idHeadOrdinal", occurrence(heads, head.toLowerCase(Locale.ROOT)));
         return m;
     }
 

@@ -9,7 +9,8 @@ import java.util.Map;
 /**
  * Pebble extension adding the naming-convention filters {@code ProperCase}, {@code Uppercase},
  * {@code Lowercase}, {@code PascalCase}, {@code CamelCase}, {@code KebabCase}, {@code KebabUpperCase},
- * {@code SnakeCase} and {@code SnakeUpperCase} (see {@link CaseConversions}), plus {@code XmlEscape}.
+ * {@code SnakeCase} and {@code SnakeUpperCase} (see {@link CaseConversions}), plus {@code Capitalized} (first letter
+ * upper, the rest lower, without splitting words: GOLD's Propercase for identifiers) and {@code XmlEscape}.
  */
 public final class GoldPebbleExtension extends AbstractExtension {
     private final Map<String, Filter> filters = new LinkedHashMap<>();
@@ -25,6 +26,7 @@ public final class GoldPebbleExtension extends AbstractExtension {
         filters.put("KebabUpperCase", new TextFilter(CaseConversions::kebabUpperCase));
         filters.put("SnakeCase", new TextFilter(CaseConversions::snakeCase));
         filters.put("SnakeUpperCase", new TextFilter(CaseConversions::snakeUpperCase));
+        filters.put("Capitalized", new TextFilter(CaseConversions::capitalized));
         filters.put("XmlEscape", new TextFilter(Xml::escape));
     }
 

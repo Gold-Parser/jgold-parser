@@ -33,6 +33,16 @@ public final class CaseConversions {
         return text == null ? null : text.toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * The case GOLD calls Propercase when it is applied to a finished identifier: first letter upper, the rest lower,
+     * with no word splitting ({@code AddExp} gives {@code Addexp}).
+     *
+     * @return the text with its first letter in upper case and all others in lower case
+     */
+    public static String capitalized(String text) {
+        return text == null || text.isEmpty() ? text : apply(text, Style.CAPITALIZED);
+    }
+
     /** @return the words capitalized and separated by single spaces */
     public static String properCase(String text) {
         return join(text, " ", Style.CAPITALIZED, Style.CAPITALIZED);

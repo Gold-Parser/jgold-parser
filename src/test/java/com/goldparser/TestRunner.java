@@ -28,6 +28,7 @@ import com.goldparser.template.GeneratedFile;
 import com.goldparser.template.GenerationRequest;
 import com.goldparser.template.TemplateEngine;
 import com.goldparser.template.TemplateEngineRegistry;
+import com.goldparser.template.NameWords;
 import com.goldparser.template.TemplateException;
 import com.goldparser.template.pebble.CaseConversions;
 import com.goldparser.template.pebble.PebbleTemplateEngine;
@@ -363,7 +364,7 @@ public final class TestRunner {
             List<String> lines = out.lines().toList();
             int n = calc.symbols().size();
             eq("N=" + n, lines.get(0));
-            check(lines.get(1).startsWith("[Eof") && lines.get(1).endsWith("|0 ],."), lines.get(1));
+            check(lines.get(1).startsWith("[EOF") && lines.get(1).endsWith("|0 ],."), lines.get(1));   // default case is "as is"
             check(lines.get(n).endsWith("|" + (n - 1) + "] ."), "last delimiter is blank: " + lines.get(n));
             check(lines.get(1).indexOf('|') == lines.get(2).indexOf('|'), "ids are aligned");
         });
@@ -380,9 +381,9 @@ public final class TestRunner {
             check(out.startsWith("0:"), out);
             long edgeLines = out.lines().filter(l -> l.startsWith("  ")).count();
             eq((long) calc.dfaStates().stream().mapToInt(d -> d.edges().size()).sum(), edgeLines);
-            String lalr = render.apply(calc, "##LALR-STATES\n##LALR-ACTIONS\n%SymbolIndex% %Action.Name% %Value%\n##END-LALR-ACTIONS\n##END-LALR-STATES\n");
+            String lalr = render.apply(calc, "##LALR-TABLE\n##LALR-STATES\n##LALR-ACTIONS\n%SymbolIndex% %Action.Name% %Value%\n##END-LALR-ACTIONS\n##END-LALR-STATES\n##END-LALR-TABLE\n");
             check(lalr.contains("Shift") && lalr.contains("Reduce") && lalr.contains("Goto") && lalr.contains("Accept"), lalr);
-            String cs = render.apply(calc, "##CHAR-SETS\n##DELIMITER ','\n##RANGE-CHARS '..'\n%CharCount%|%Chars.List%|%Chars.RangeList%|%Chars.XML%\n##END-CHAR-SETS\n");
+            String cs = render.apply(calc, "##CHAR-SET-TABLE\n##CHAR-SETS\n##DELIMITER ','\n##RANGE-CHARS '..'\n%CharCount%|%Chars.List%|%Chars.RangeList%|%Chars.XML%\n##END-CHAR-SETS\n##END-CHAR-SET-TABLE\n");
             check(cs.contains("48..57") && cs.contains("0123456789"), cs);
         });
         test("PARAMETERS exposes grammar and output file variables", () -> {
@@ -619,8 +620,8 @@ public final class TestRunner {
         test("ID settings become filters, prefixes and separators", () -> {
             String out = convert.apply("##ID-CASE UPPERCASE\n##ID-SEPARATOR '_'\n##ID-SYMBOL-PREFIX 'Symbol'\n##ID-RULE-PREFIX 'Rule'\n"
                     + "##SYMBOLS\n%ID%\n##END-SYMBOLS\n##RULES\n%ID%\n##END-RULES\n").template();
-            check(out.contains("\"SYMBOL_\" ~ (symbol.name | PascalCase | Uppercase)"), out);
-            check(out.contains("\"RULE_\" ~ (rule.idParts | PascalCase | Uppercase | join(\"_\"))"), out);
+            check(out.contains("\"SYMBOL_\" ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : \"\")"), out);
+            check(out.contains("\"RULE_\" ~ (rule.idParts | Uppercase | join(\"_\")) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : \"\")"), out);
         });
         test("text that Pebble would misread is escaped; lookalike variables are kept", () -> {
             String text = "a {{ b }} {% c %} {# d #} {%Name%} printf(\"%s %d\") %Nope%\n";
@@ -962,6 +963,168 @@ public final class TestRunner {
             eq(0, h.code());
             check(h.out().contains(".egt") && h.out().contains("--output"), h.out());
             check(cli.apply(new String[] {"compile", "--help"}).out().contains("--format"), "compile help");
+        });
+
+        System.out.println("GOLD identifier rules (from ProgramTemplate.cs)");
+        test("NameWords.identifier follows GOLD's ToIdentifier", () -> {
+            eq("AddExp", NameWords.identifier("Add Exp", false));
+            eq("LtEq", NameWords.identifier("<=", false));
+            eq("Plus", NameWords.identifier("+", false));
+            eq("LParen", NameWords.identifier("(", false));
+            eq("BlockMinusStart", NameWords.identifier("Block-Start", false));
+            eq("BlockStart", NameWords.identifier("Block-Start", true));          // rule heads drop hyphens
+            eq("_x1", NameWords.identifier("_x1", false));                        // underscore is an identifier character
+            eq("Dollarvalue", NameWords.identifier("$value", false));             // a leading symbol is spelled out
+            eq("aPercentb", NameWords.identifier("a%b", false));
+            eq("caf\u00e9", NameWords.identifier("caf\u00e9", false));            // other characters stand for themselves
+            eq("Id", NameWords.identifier("  Id  ", false));
+            eq("", NameWords.identifier("   ", false));
+            eq("Apost", NameWords.charName('\''));
+            eq("Accent", NameWords.charName('`'));
+            eq("RBracket", NameWords.charName(']'));
+            eq("x", NameWords.charName('x'));
+        });
+        CompiledGrammar punct = compile("\"Start Symbol\" = <S>\nId = {Letter}+\n"
+                + "<S> ::= Id '<=' Id | '(' <S> ')' | Id 'Block-Start'\n");
+        String idTemplate = "##ID-SEPARATOR '_'\n##SYMBOLS\n%ID%\n##END-SYMBOLS\n##RULES\n%ID%\n##END-RULES\n";
+        test("ID-CASE: as is (the default), upper, lower, proper, pascal and camel", () -> {
+            List<String> asIs = render.apply(punct, idTemplate).lines().toList();
+            check(asIs.containsAll(List.of("EOF", "Error", "Id", "LtEq", "LParen", "RParen", "BlockMinusStart", "S")), asIs.toString());
+            check(asIs.containsAll(List.of("S_Id_LtEq_Id", "S_LParen_RParen", "S_Id_BlockMinusStart")), asIs.toString());
+            List<String> upper = render.apply(punct, "##ID-CASE UPPERCASE\n" + idTemplate).lines().toList();
+            check(upper.contains("LTEQ") && upper.contains("S_ID_LTEQ_ID") && upper.contains("BLOCKMINUSSTART"), upper.toString());
+            List<String> lower = render.apply(punct, "##ID-CASE LOWERCASE\n" + idTemplate).lines().toList();
+            check(lower.contains("lteq") && lower.contains("s_id_lteq_id"), lower.toString());
+            // The case is applied after spaces are gone, so there are no word boundaries: first letter up, rest down.
+            for (String name : List.of("PROPERCASE", "Propercase", "PascalCase")) {
+                List<String> proper = render.apply(punct, "##ID-CASE " + name + "\n" + idTemplate).lines().toList();
+                check(proper.contains("Lteq") && proper.contains("Blockminusstart") && proper.contains("S_Id_Lteq_Id"), name + ": " + proper);
+            }
+            List<String> camel = render.apply(punct, "##ID-CASE CamelCase\n" + idTemplate).lines().toList();
+            check(camel.contains("lteq") && camel.contains("s_id_lteq_id"), "camel case is all lower case here: " + camel);
+            eq(asIs, render.apply(punct, "##ID-CASE None\n" + idTemplate).lines().toList());
+            eq(asIs, render.apply(punct, "##ID-CASE ''\n" + idTemplate).lines().toList());
+            eq(render.apply(calc, "##SYMBOLS\n%ID%\n##END-SYMBOLS\n"), render.apply(calc, "##ID-CASE AsIs\n##SYMBOLS\n%ID%\n##END-SYMBOLS\n"));
+        });
+        test("the case also applies to the prefix, which is followed by the separator", () -> {
+            List<String> ids = render.apply(punct, "##ID-CASE PROPERCASE\n##ID-SEPARATOR '_'\n##ID-SYMBOL-PREFIX 'SYM'\n"
+                    + "##ID-RULE-PREFIX 'rule x'\n##SYMBOLS\n%ID%\n##END-SYMBOLS\n##RULES\n%ID%\n##END-RULES\n").lines().toList();
+            check(ids.contains("Sym_Eof") && ids.contains("Sym_Lteq"), ids.toString());
+            check(ids.contains("Rulex_S_Id_Lteq_Id"), "spaces vanish from the prefix too: " + ids);
+        });
+        CompiledGrammar clash = compile("\"Start Symbol\" = <S>\n<S> ::= <Item> | <ITEM>\n<Item> ::= a\n<ITEM> ::= b\n");
+        test("duplicate names get a number with no separator, ignoring case", () -> {
+            List<String> symbols = render.apply(clash, "##ID-SEPARATOR '_'\n##SYMBOLS\n%ID%\n##END-SYMBOLS\n").lines().toList();
+            check(symbols.contains("Item") && symbols.contains("ITEM2") && !symbols.contains("ITEM"), symbols.toString());
+            List<String> rules = render.apply(clash, "##ID-SEPARATOR '_'\n##RULES\n%ID%\n##END-RULES\n").lines().toList();
+            eq(List.of("S", "S2", "Item_a", "ITEM_b"), rules);
+        });
+        test("ID-USE-RULE-BODY False names rules after their head only", () -> {
+            eq(List.of("S", "S2", "Item", "ITEM2"), render.apply(clash, "##ID-SEPARATOR '_'\n##ID-USE-RULE-BODY False\n##RULES\n%ID%\n##END-RULES\n").lines().toList());
+            eq(List.of("S", "S2", "Item_a", "ITEM_b"), render.apply(clash, "##ID-SEPARATOR '_'\n##ID-USE-RULE-BODY True\n##RULES\n%ID%\n##END-RULES\n").lines().toList());
+            eq(List.of("S", "S2", "Item_a", "ITEM_b"), render.apply(clash, "##ID-SEPARATOR '_'\n##ID-USE-RULE-BODY anything-but-false\n##RULES\n%ID%\n##END-RULES\n").lines().toList());
+        });
+        test("rule names use content terminals only", () -> {
+            String rules = render.apply(calc, "##ID-SEPARATOR '_'\n##RULES\n%ID%\n##END-RULES\n");
+            check(rules.lines().anyMatch(l -> l.equals("E_Plus")), rules);          // <E> ::= <E> '+' <T>: the nonterminals are left out
+            check(rules.lines().anyMatch(l -> l.equals("F_LParen_RParen")), rules);
+        });
+        test("Group, Type and the legacy Kind of a symbol; UNSET-VALUE", () -> {
+            List<String> lines = render.apply(withGroups, "##UNSET-VALUE '-'\n##SYMBOLS\n%Name%|%Kind%|%Type%|%Group%\n##END-SYMBOLS\n").lines().toList();
+            check(lines.contains("Id|1|1|-"), lines.toString());
+            check(lines.contains("Comment Line|6|4|1"), "the start of a Comment Line group has Kind 6: " + lines);
+            check(lines.contains("Comment Start|4|4|0") && lines.contains("Comment End|5|5|0"), lines.toString());
+            check(render.apply(calc, "##SYMBOLS\n[%Group%]\n##END-SYMBOLS\n").lines().allMatch(l -> l.equals("[]")), "unset defaults to empty");
+        });
+
+        System.out.println("PGT template syntax (from ReadTemplateItem)");
+        test("only a ## in the first column starts a tag", () -> {
+            eq("  ##SYMBOLS\n", render.apply(calc, "  ##SYMBOLS\n"));
+            eq("x ##SYMBOLS\n", render.apply(calc, "x ##SYMBOLS\n"));
+            eq("\t##NOPE\n", render.apply(calc, "\t##NOPE\n"));
+        });
+        test("values are trimmed, quotes dropped and trimmed again", () -> {
+            List<String> lines = render.apply(calc, "##DELIMITER ' , '\n##SYMBOLS\n%Name%%Delimiter%|\n##END-SYMBOLS\n").lines().toList();
+            eq("EOF,|", lines.get(0));
+            eq("Error,|", lines.get(1));
+            check(render.apply(calc, "##ID-SEPARATOR   _  \n##SYMBOL-TABLE\n##END-SYMBOL-TABLE\nok\n").endsWith("ok\n"), "unquoted value");
+            // there is no escape for a quote: three quotes are one quote character
+            check(render.apply(calc, "##DELIMITER '''\n##SYMBOLS\n%Delimiter%\n##END-SYMBOLS\n").startsWith("'\n"), "quote value");
+        });
+        for (String[] bad : new String[][] {
+                {"##SYMBOLS extra\n##END-SYMBOLS\n", "line 1", "takes no value"},
+                {"##DELIMITER\n", "line 1", "needs a value"},
+                {"##ID-CASE\n", "line 1", "needs a value"},
+                {"##PARAMETERS\n##DELIMITER ','\n##END-PARAMETERS\n", "line 2", "not allowed inside ##PARAMETERS"},
+                {"##SYMBOLS\n##LANGUAGE Java\n##END-SYMBOLS\n", "line 2", "only allowed at the top level"},
+                {"##CHAR-SETS\n##END-CHAR-SETS\n", "line 1", "not allowed at the top level"},
+                {"##DFA-STATES\n##END-DFA-STATES\n", "line 1", "not allowed at the top level"},
+                {"##LALR-STATES\n##END-LALR-STATES\n", "line 1", "not allowed at the top level"},
+                {"ok\n## nope\n", "line 2", "Malformed tag line"},
+                {"##\n", "line 1", "Malformed tag line"},
+                {"##ID-USE-RULE-BODY\n", "line 1", "needs a value"}}) {
+            test("PGT syntax error: " + bad[2] + " (" + bad[0].strip().replace("\n", " / ") + ")", () -> {
+                try {
+                    render.apply(calc, bad[0]);
+                    throw new AssertionError("expected TemplateException");
+                } catch (TemplateException e) {
+                    check(e.getMessage().contains(bad[1]) && e.getMessage().contains(bad[2]), e.getMessage());
+                }
+            });
+        }
+        test("NOTES may be a single line; tables nest their loops", () -> {
+            eq("body\n", render.apply(calc, "##NOTES a single line of notes\nbody\n"));
+            eq("body\n", render.apply(calc, "##NOTES\nfree ## text\nmore\n##END-NOTES\nbody\n"));
+            check(render.apply(calc, "##CHAR-SET-TABLE\n##CHAR-SETS\n##CHARS\n##END-CHARS\n##END-CHAR-SETS\n##END-CHAR-SET-TABLE\n").isEmpty(), "char sets");
+            check(render.apply(calc, "##DFA-TABLE\n##DFA-STATES\n##DFA-EDGES\n##END-DFA-EDGES\n##END-DFA-STATES\n##END-DFA-TABLE\n").isEmpty(), "dfa");
+        });
+
+        System.out.println("Pebble: identifier model and the Capitalized filter");
+        test("Capitalized keeps the first letter upper and lowers the rest, without splitting words", () -> {
+            eq("Addexp", CaseConversions.capitalized("AddExp"));
+            eq("Snake_case", CaseConversions.capitalized("snake_case"));
+            eq(null, CaseConversions.capitalized(null));
+            eq("", CaseConversions.capitalized(""));
+            eq("AddExp-Plus|Plus", pebble.apply("t.peb", "{{ rules[0].idParts | join(\"-\") | replace({\"-Number\": \"\"}) }}|{{ \"pLUS\" | Capitalized }}"));
+            eq("Addexp_Plus_Number", pebble.apply("t.peb", "{{ rules[0].idParts | Capitalized | join(\"_\") }}"));
+        });
+        test("model: identifier text, ordinals, groups and legacy kind", () -> {
+            Path dir = Files.createTempDirectory("peb");
+            Path t = dir.resolve("t.peb");
+            Files.writeString(t, "{% for s in symbols %}{{ s.identifier }}:{{ s.idOrdinal }}:{{ s.legacyKind }}:{{ s.group | default(\"-\") }}\n\n{% endfor %}"
+                    + "{% for r in rules %}{{ r.idHead }}/{{ r.idParts | join(\"_\") }}/{{ r.idOrdinal }}/{{ r.idHeadOrdinal }}\n\n{% endfor %}");
+            String clashOut = pebbleEngine.generate(t, GenerationRequest.forFile(clash, dir.resolve("o.txt")).withClock(fixed)).content();
+            check(clashOut.contains("ITEM:2:") && clashOut.contains("Item:1:"), clashOut);
+            check(clashOut.contains("S/S/1/1") && clashOut.contains("S/S/2/2") && clashOut.contains("Item/Item_a/1/1"), clashOut);
+            String groupOut = pebbleEngine.generate(t, GenerationRequest.forFile(withGroups, dir.resolve("o.txt")).withClock(fixed)).content();
+            check(groupOut.contains("CommentLine:1:6:1") && groupOut.contains("Id:1:1:-"), groupOut);
+        });
+
+        System.out.println("PGT and Pebble agree on every ID setting");
+        test("converted templates name symbols and rules exactly like the PGT engine", () -> {
+            CompiledGrammar simple = GrammarCompiler.builder().conflictStrategy(new ShiftOverReduceStrategy())
+                    .build().compile(new MetaLanguageParser().parse(Path.of("samples/Simple.grm")));
+            String body = "##SYMBOLS\n%ID%|%Kind%|%Group%\n##END-SYMBOLS\n##RULES\n%ID%\n##END-RULES\n";
+            List<String> headers = List.of("",
+                    "##ID-CASE PROPERCASE\n##ID-SEPARATOR '_'\n##ID-SYMBOL-PREFIX 'Sym'\n##ID-RULE-PREFIX 'Rule'\n",
+                    "##ID-CASE UPPERCASE\n##ID-SEPARATOR '_'\n##ID-SYMBOL-PREFIX 'SYMBOL'\n##ID-RULE-PREFIX 'RULE'\n##ID-USE-RULE-BODY False\n",
+                    "##ID-CASE LOWERCASE\n##ID-USE-RULE-BODY FALSE\n##ID-RULE-PREFIX 'r x'\n",
+                    "##ID-CASE CamelCase\n##ID-SEPARATOR '__'\n##UNSET-VALUE 'none'\n",
+                    "##ID-CASE None\n##ID-SEPARATOR '.'\n##ID-SYMBOL-PREFIX 'a-b'\n");
+            int compared = 0;
+            for (String header : headers) {
+                String template = header + body;
+                String converted = converter.convert(template, "t.pgt").template();
+                for (CompiledGrammar g : List.of(calc, punct, clash, withGroups, simple)) {
+                    Path dir = Files.createTempDirectory("ids");
+                    Path peb = dir.resolve("t.txt.peb");
+                    Files.writeString(peb, converted);
+                    GenerationRequest req = GenerationRequest.forFile(g, dir.resolve("o.txt")).withClock(fixed);
+                    eq(render.apply(g, template), pebbleEngine.generate(peb, req).content());
+                    compared++;
+                }
+            }
+            eq(30, compared);
         });
 
         System.out.println("Sample grammars (compile with shift-over-reduce, then CGT round trip)");

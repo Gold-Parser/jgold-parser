@@ -17,6 +17,7 @@ with the model below. The part of the file name before `.peb` is the extension o
 | `KebabUpperCase` | `ADD-EXP` | |
 | `SnakeCase` | `add_exp` | |
 | `SnakeUpperCase` | `ADD_EXP` | |
+| `Capitalized` | `Addexp` | first letter upper, the rest lower, no word splitting (GOLD's Propercase for identifiers) |
 | `XmlEscape` | | escapes `& < > " '` |
 
 Words are found at spaces and punctuation and at case changes: `addExp`, `add_exp` and `HTTPServer` become
@@ -29,21 +30,29 @@ Words are found at spaces and punctuation and at case changes: `addExp`, `add_ex
 |---|---|
 | `grammar` | `name`, `version`, `author`, `about`, `caseSensitive`, `startSymbol`, `startSymbolName`, `initialDfaState`, `initialLalrState`, `characterSet`, `characterMapping`, `generatedBy`, `generatedDate` |
 | `output` | `file`, `fileBase`, `filePath`, `path` |
-| `symbols` | `index`, `name`, `kind` (0 nonterminal, 1 terminal, 2 noise, 3 EOF, 4 group start, 5 group end, 7 error), `kindName`, `description`, `terminal`, `nonTerminal` |
-| `rules` (also `productions`) | `index`, `description`, `head` (a symbol), `nonterminalIndex`, `symbolCount`, `symbols`, `terminals`, `idParts`, `idOrdinal` |
+| `symbols` | `index`, `name`, `identifier`, `idOrdinal`, `kind` (0 nonterminal, 1 terminal, 2 noise, 3 EOF, 4 group start, 5 group end, 7 error), `legacyKind` (as `kind`, but 6 for the start symbol of a `Comment Line` group), `kindName`, `group` (index of the symbol's group, or null), `description`, `terminal`, `nonTerminal` |
+| `rules` (also `productions`) | `index`, `description`, `head` (a symbol), `nonterminalIndex`, `symbolCount`, `symbols`, `terminals` (the content terminals of the body), `idHead`, `idParts`, `idOrdinal`, `idHeadOrdinal` |
 | `charSets` | `index`, `charCount`, `chars`, `ranges` (`lo`, `hi`, `count`), `rangeParts`, `charsXml` |
 | `dfaStates` | `index`, `acceptIndex`, `edgeCount`, `edges` (`charSetIndex`, `target`) |
 | `lalrStates` | `index`, `actionCount`, `actions` (`symbolIndex`, `action`, `actionName`, `value`) |
 | `groups` | `index`, `name`, `container`, `start`, `end`, `advance`, `advanceName`, `ending`, `endingName`, `nestingCount`, `nesting` |
 
-`idParts` is the head name followed by the names of the terminals in the rule body; `idOrdinal` is 1 for the first rule
-with those parts, 2 for the next, and so on. Together they give constant names:
+`identifier` is the name the way GOLD turns it into identifier text: spaces are dropped and punctuation spelled out (`Add Exp` is
+`AddExp`, `+` is `Plus`, `<=` is `LtEq`). `idOrdinal` is 1 for the first symbol with the same identifier (ignoring case), 2 for
+the next, and so on; append it, when it is 2 or more, to keep constant names unique.
+
+For rules, `idHead` is the head as identifier text (hyphens dropped) and `idParts` is `idHead` followed by the identifier text
+of each content terminal in the body. `idOrdinal` counts rules with the same `idParts`, `idHeadOrdinal` rules with the same
+`idHead`. Constant names:
 
 ```
 {% for r in rules %}
-  static final int RULE_{{ r.idParts | PascalCase | Uppercase | join("_") }}{{ r.idOrdinal > 1 ? "_" ~ r.idOrdinal : "" }} = {{ r.index }};
+  static final int RULE_{{ r.idParts | Uppercase | join("_") }}{{ r.idOrdinal > 1 ? r.idOrdinal : "" }} = {{ r.index }};
 {% endfor %}
 ```
+
+The filters `Uppercase`, `Lowercase` and `Capitalized` reproduce GOLD's `##ID-CASE Uppercase`, `Lowercase` and `Propercase`
+(`CamelCase` is all lower case in GOLD, too, because the case is applied after spaces are removed).
 
 ## Behaviour to know
 

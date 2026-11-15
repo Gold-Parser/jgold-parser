@@ -10,7 +10,7 @@ dependency.
 mvn package                                   # compile, run the tests, build target/gold-parser-generator-1.0.0.jar
 java -jar target/gold-parser-generator-1.0.0.jar --help      # dependencies are in target/lib
 ```
-Requires JDK 21 and Maven. `mvn package` runs the test suite (81 checks, `com.goldparser.TestRunner`) in the `test` phase
+Requires JDK 21 and Maven. `mvn package` runs the test suite (120 checks, `com.goldparser.TestRunner`) in the `test` phase
 through `exec-maven-plugin`; skip it with `-Dexec.skip=true`.
 
 Without Maven: put the Pebble, slf4j-api and unbescape jars in `PEBBLE_CLASSPATH` and use `./build.sh` (or
@@ -53,9 +53,23 @@ PGT behaviour worth knowing (details in the Javadoc of `IdentifierGenerator`, `S
   variable; text that only looks like a variable (`printf("%s")`) is left untouched.
 * `##PRODUCTIONS`/`##PROPERTIES`/`##GROUP-TABLE` (the newer spellings) are supported alongside `##RULES`/`##PARAMETERS`.
 * A setting such as `##DELIMITER` inside a block applies to that whole block; at the top level it applies from there on.
-* Identifiers: symbols are `prefix+name` (`Symbol_AddExp`, punctuation spelled out: `Symbol_Minus`, `Symbol_Lteq`); rules are the
-  head plus the terminals of the body (`Rule_AddExp_Plus`); duplicates get a numeric suffix. These naming rules are my
-  reconstruction of the GOLD Builder's output, not specified in the template documentation.
+* Identifiers follow GOLD Builder's own algorithm (`ProgramTemplate.cs`, `BuilderUtility.cs`), see `IdentifierGenerator`:
+  a symbol is `prefix + separator + name`; in the name spaces vanish and punctuation is spelled out (`+` is `Plus`,
+  `(` is `LParen`, `<=` is `LtEq`, `Block-Start` is `BlockMinusStart`); a rule is its head plus the *content* terminals of its
+  body, each after the separator (`Rule_AddExp_Plus`), unless `##ID-USE-RULE-BODY False`; a duplicate name (ignoring case)
+  gets `2`, `3`, ... appended with no separator.
+* `##ID-CASE` is applied to the finished identifier, so there are no word boundaries: `Uppercase` gives `ADDEXP`, `Propercase`
+  (or `PascalCase`) gives `Addexp`, `CamelCase` and `Lowercase` both give `addexp`, and the default, `AsIs` (also `None`),
+  keeps `AddExp`.
+* Tag lines start with `##` in the first column (an indented `##` is text). A value is trimmed, and if it is wrapped in single
+  quotes they are removed and it is trimmed again; there is no escape for a quote. Where GOLD would misread a line (a setting
+  without a value opens a block, a wrong `##END-` closes whatever is open) this engine reports the line instead.
+* Where blocks may stand follows GOLD: `##SYMBOLS`, `##RULES` and `##GROUPS` alone or inside their table;
+  `##CHAR-SETS`, `##DFA-STATES` and `##LALR-STATES` only inside `##CHAR-SET-TABLE`, `##DFA-TABLE` and `##LALR-TABLE`.
+  Settings are not allowed inside `##PARAMETERS`, header fields (`##LANGUAGE`, ...) only at the top level.
+* Settings: `##ID-CASE`, `##ID-SEPARATOR`, `##ID-SYMBOL-PREFIX`, `##ID-RULE-PREFIX`, `##ID-USE-RULE-BODY`, `##DELIMITER`,
+  `##RANGE-CHARS`, `##TRUE-VALUE`, `##FALSE-VALUE` and `##UNSET-VALUE` (what `%Group%` shows for a symbol in no group).
+  `%Kind%` is the symbol's type, except 6 for the start symbol of a `Comment Line` group, as in GOLD.
 * Templates are read as UTF-8 (falling back to ISO-8859-1) and output keeps the template's own line endings.
 * Group `%Advance%` is written as 0 (Token) / 1 (Character) and `%Ending%` as 0 (Open) / 1 (Closed).
 
@@ -78,7 +92,8 @@ Filters: `ProperCase` (Add Exp), `Uppercase`, `Lowercase`, `PascalCase` (AddExp)
 (add-exp), `KebabUpperCase` (ADD-EXP), `SnakeCase` (add_exp), `SnakeUpperCase` (ADD_EXP), plus `XmlEscape`. Names are split
 into words at spaces, punctuation and case changes (`HTTPServer` = HTTP + Server); a punctuation-only name is spelled out
 (`+` = Plus, `<=` = Lteq). Applied to a list, a filter converts every element, so
-`{{ rule.idParts | PascalCase | join("_") }}` works. `Uppercase` and `Lowercase` change the text as it is.
+`{{ rule.idParts | PascalCase | join("_") }}` works. `Uppercase` and `Lowercase` change the text as it is. `Capitalized` (first letter upper, the rest lower, no word splitting) is
+GOLD's Propercase for finished identifiers.
 
 The data a template sees (plain maps and lists) is listed in the Javadoc of `PebbleModel`: `grammar`, `output`, `symbols`,
 `rules` (alias `productions`), `charSets`, `dfaStates`, `lalrStates` and `groups`. Output is not HTML-escaped, and an

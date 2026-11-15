@@ -11,6 +11,7 @@ import com.goldparser.model.LexicalGroup;
 import com.goldparser.model.Production;
 import com.goldparser.model.Symbol;
 import com.goldparser.template.OutputInfo;
+import com.goldparser.template.SymbolGroups;
 import com.goldparser.template.Xml;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -121,8 +122,10 @@ final class ScopeFactory {
             v.put("value", String.valueOf(sym.index()));
             v.put("name", sym.name());
             v.put("id", ids.get(sym.index()));
-            v.put("kind", String.valueOf(sym.kind().code()));
+            v.put("kind", String.valueOf(SymbolGroups.kind(grammar, sym)));   // 6 for a "Comment Line" start symbol
             v.put("type", String.valueOf(sym.kind().code()));
+            v.put("group", SymbolGroups.groupOf(grammar, sym.index()).isPresent()
+                    ? String.valueOf(SymbolGroups.groupOf(grammar, sym.index()).getAsInt()) : s.unsetValue());
             v.put("description", sym.displayName());
         });
     }
