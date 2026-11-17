@@ -5,8 +5,9 @@ import java.util.List;
 
 /**
  * Produces text from a parsed template by walking its tree. Text lines get their variables substituted; a loop
- * block repeats its body once per table item; a setting directive inside a block applies to the whole block
- * (at the top level it applies from that point on).
+ * block repeats its body once per table item. Settings are global and sequential, as in GOLD Builder: a
+ * {@code ##TAG value} line applies from where it is met until another one changes it, whichever block it is in;
+ * constant names and padding widths are fixed when a loop starts, while the delimiter is read each time it is used.
  */
 final class PgtRenderer {
     private final ScopeFactory scopes;
@@ -19,39 +20,31 @@ final class PgtRenderer {
 
     String render(PgtTemplate template) {
         StringBuilder out = new StringBuilder();
-        renderNodes(template.body(), Scope.root(), RenderSettings.defaults(), out);
+        renderNodes(template.body(), scopes.root(), new RenderState(), out);
         return out.toString();
     }
 
-    private void renderNodes(List<PgtTemplate.Node> nodes, Scope scope, RenderSettings settings, StringBuilder out) {
-        RenderSettings current = settings;
+    private void renderNodes(List<PgtTemplate.Node> nodes, Scope scope, RenderState state, StringBuilder out) {
         for (PgtTemplate.Node node : nodes) {
             if (node instanceof PgtTemplate.Text) {
-                out.append(scope.substitute(((PgtTemplate.Text) node).content())).append(lineSeparator);
+                out.append(scope.substitute(((PgtTemplate.Text) node).content() + lineSeparator));
             } else if (node instanceof PgtTemplate.SettingDirective) {
                 PgtTemplate.SettingDirective d = (PgtTemplate.SettingDirective) node;
-                current = current.with(d.setting(), d.value());
+                state.apply(d.setting(), d.value());
             } else {
-                renderBlock((PgtTemplate.Block) node, scope, current, out);
+                renderBlock((PgtTemplate.Block) node, scope, state, out);
             }
         }
     }
 
-    private void renderBlock(PgtTemplate.Block block, Scope parent, RenderSettings settings, StringBuilder out) {
-        RenderSettings local = settings;
-        for (PgtTemplate.Node child : block.children()) {
-            if (child instanceof PgtTemplate.SettingDirective) {
-                PgtTemplate.SettingDirective d = (PgtTemplate.SettingDirective) child;
-                local = local.with(d.setting(), d.value());
-            }
-        }
+    private void renderBlock(PgtTemplate.Block block, Scope parent, RenderState state, StringBuilder out) {
         try {
             if (block.kind().isLoop()) {
-                for (Scope item : scopes.itemScopes(block.kind(), parent, local)) {
-                    renderNodes(block.children(), item, local, out);
+                for (Scope item : scopes.itemScopes(block.kind(), parent, state)) {
+                    renderNodes(block.children(), item, state, out);
                 }
             } else {
-                renderNodes(block.children(), scopes.blockScope(block.kind(), parent, local), local, out);
+                renderNodes(block.children(), scopes.blockScope(block.kind(), parent, state), state, out);
             }
         } catch (IllegalStateException e) {
             throw new TemplateException(e.getMessage());

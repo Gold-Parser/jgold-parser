@@ -3,6 +3,7 @@ package com.goldparser.template.pebble;
 import com.goldparser.template.Xml;
 import io.pebbletemplates.pebble.extension.AbstractExtension;
 import io.pebbletemplates.pebble.extension.Filter;
+import io.pebbletemplates.pebble.extension.Function;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -10,7 +11,8 @@ import java.util.Map;
  * Pebble extension adding the naming-convention filters {@code ProperCase}, {@code Uppercase},
  * {@code Lowercase}, {@code PascalCase}, {@code CamelCase}, {@code KebabCase}, {@code KebabUpperCase},
  * {@code SnakeCase} and {@code SnakeUpperCase} (see {@link CaseConversions}), plus {@code Capitalized} (first letter
- * upper, the rest lower, without splitting words: GOLD's Propercase for identifiers) and {@code XmlEscape}.
+ * upper, the rest lower, without splitting words: GOLD's Propercase for identifiers) and {@code XmlEscape}; and the
+ * function {@code col(n)}, which pads the output line with spaces up to column {@code n}.
  */
 public final class GoldPebbleExtension extends AbstractExtension {
     private final Map<String, Filter> filters = new LinkedHashMap<>();
@@ -33,5 +35,10 @@ public final class GoldPebbleExtension extends AbstractExtension {
     @Override
     public Map<String, Filter> getFilters() {
         return filters;
+    }
+
+    @Override
+    public Map<String, Function> getFunctions() {
+        return Map.of("col", new ColumnFunction());
     }
 }

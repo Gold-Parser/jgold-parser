@@ -51,7 +51,7 @@ public final class PebbleTemplateEngine implements TemplateEngine {
         try {
             StringWriter out = new StringWriter();
             pebble.getTemplate(source).evaluate(out, PebbleModel.create(request.grammar(), output, request.clock()));
-            return new GeneratedFile(output, out.toString());
+            return new GeneratedFile(output, ColumnMarkers.resolve(out.toString()));
         } catch (PebbleException e) {
             throw new TemplateException(templateFile.getFileName() + ": " + e.getMessage());
         }

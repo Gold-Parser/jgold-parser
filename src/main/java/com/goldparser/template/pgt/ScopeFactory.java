@@ -20,13 +20,21 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
- * Knows which variables each block type exposes and how to compute them from a {@link CompiledGrammar}. This
- * is the only class that maps template blocks to grammar data. All variable names below are normalized
- * (lower case, no hyphens).
+ * Knows which variables each block type exposes and how to compute them from a {@link CompiledGrammar}. This is the
+ * only class that maps template blocks to grammar data. All variable names below are normalized (lower case, no
+ * hyphens), so {@code Char-Set-Index} is {@code charsetindex}.
+ *
+ * <p>Most values are fixed when a loop starts (constant names, padding). Those that depend on a setting a template may
+ * change inside the loop (the delimiter and everything built with it, the text for "no value") are computed each time
+ * they are read, from the {@link RenderState}.
  */
 final class ScopeFactory {
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -41,14 +49,41 @@ final class ScopeFactory {
         this.clock = clock;
     }
 
+    /** The variables of one table item: fixed values plus values computed when read. */
+    private static final class Row {
+        final Map<String, String> values = new HashMap<>();
+        final Map<String, Supplier<String>> dynamic = new HashMap<>();
+
+        void put(String key, String value) {
+            values.put(key, value);
+        }
+
+        void dyn(String key, Supplier<String> supplier) {
+            dynamic.put(key, supplier);
+        }
+    }
+
+    // ----- global variables ---------------------------------------------------------------------------
+
+    /** @return the outermost scope, holding the output file variables (visible everywhere, as in GOLD) */
+    Scope root() {
+        OutputInfo out = OutputInfo.of(outputFile);
+        Map<String, String> v = new HashMap<>();
+        v.put("outputfile", out.file());
+        v.put("outputfilebase", out.fileBase());
+        v.put("outputfilepath", out.filePath());
+        v.put("outputpath", out.path());
+        return Scope.root(v);
+    }
+
     // ----- blocks that render once --------------------------------------------------------------------
 
     /** @return the scope of a non-loop block (parameters or a table header) */
-    Scope blockScope(BlockKind kind, Scope parent, RenderSettings settings) {
+    Scope blockScope(BlockKind kind, Scope parent, RenderState state) {
         Map<String, String> v = new HashMap<>();
         switch (kind) {
             case PARAMETERS:
-                parameters(v, settings);
+                parameters(v, state.settings());
                 break;
             case SYMBOL_TABLE:
                 v.put("count", String.valueOf(grammar.symbols().size()));
@@ -88,166 +123,176 @@ final class ScopeFactory {
         v.put("charactermapping", "Windows-1252");
         v.put("generatedby", "gold-parser-generator");
         v.put("generateddate", LocalDateTime.now(clock).format(TIMESTAMP));
-        OutputInfo out = OutputInfo.of(outputFile);
-        v.put("outputfile", out.file());
-        v.put("outputfilebase", out.fileBase());
-        v.put("outputfilepath", out.filePath());
-        v.put("outputpath", out.path());
     }
 
     // ----- loop blocks: one scope per item ------------------------------------------------------------
 
     /** @return one scope per item of a loop block, in table order */
-    List<Scope> itemScopes(BlockKind kind, Scope parent, RenderSettings settings) {
+    List<Scope> itemScopes(BlockKind kind, Scope parent, RenderState state) {
         switch (kind) {
-            case SYMBOLS: return symbols(parent, settings);
-            case RULES: return rules(parent, settings);
-            case RULE_SYMBOLS: return ruleSymbols(parent, settings);
-            case CHAR_SETS: return charSets(parent, settings);
-            case CHARS: return chars(parent, settings);
-            case DFA_STATES: return dfaStates(parent, settings);
-            case DFA_EDGES: return dfaEdges(parent, settings);
-            case LALR_STATES: return lalrStates(parent, settings);
-            case LALR_ACTIONS: return lalrActions(parent, settings);
-            case GROUPS: return groups(parent, settings);
-            case NESTED_GROUPS: return nestedGroups(parent, settings);
+            case SYMBOLS: return symbols(parent, state);
+            case RULES: return rules(parent, state);
+            case RULE_SYMBOLS: return ruleSymbols(parent, state);
+            case CHAR_SETS: return charSets(parent, state);
+            case CHARS: return chars(parent, state);
+            case DFA_STATES: return dfaStates(parent, state);
+            case DFA_EDGES: return dfaEdges(parent, state);
+            case LALR_STATES: return lalrStates(parent, state);
+            case LALR_ACTIONS: return lalrActions(parent, state);
+            case GROUPS: return groups(parent, state);
+            case NESTED_GROUPS: return nestedGroups(parent, state);
             default: throw new IllegalArgumentException(kind + " is not a loop block");
         }
     }
 
-    private List<Scope> symbols(Scope parent, RenderSettings s) {
-        List<String> ids = new IdentifierGenerator(s).symbolIds(grammar);
-        return loop(parent, s, grammar.symbols(), (Symbol sym, Map<String, String> v) -> {
-            v.put("index", String.valueOf(sym.index()));
-            v.put("value", String.valueOf(sym.index()));
-            v.put("name", sym.name());
-            v.put("id", ids.get(sym.index()));
-            v.put("kind", String.valueOf(SymbolGroups.kind(grammar, sym)));   // 6 for a "Comment Line" start symbol
-            v.put("type", String.valueOf(sym.kind().code()));
-            v.put("group", SymbolGroups.groupOf(grammar, sym.index()).isPresent()
-                    ? String.valueOf(SymbolGroups.groupOf(grammar, sym.index()).getAsInt()) : s.unsetValue());
-            v.put("description", sym.displayName());
+    /** Width of the largest symbol index; GOLD pads {@code Value.Padded} of symbols and of rules to it. */
+    private int indexWidth() {
+        return String.valueOf(Math.max(grammar.symbols().size() - 1, 0)).length();
+    }
+
+    private List<Scope> symbols(Scope parent, RenderState state) {
+        List<String> ids = new IdentifierGenerator(state.settings()).symbolIds(grammar);
+        int idWidth = ids.stream().mapToInt(String::length).max().orElse(0);
+        int width = indexWidth();
+        return loop(parent, state, grammar.symbols(), (Symbol sym, Row r) -> {
+            String id = ids.get(sym.index());
+            OptionalInt group = SymbolGroups.groupOf(grammar, sym.index());
+            r.put("index", String.valueOf(sym.index()));
+            r.put("value", String.valueOf(sym.index()));
+            r.put("value.padded", padLeft(String.valueOf(sym.index()), width));
+            r.put("name", sym.name());
+            r.put("id", id);
+            r.put("id.padded", padRight(id, idWidth));
+            r.put("kind", String.valueOf(SymbolGroups.kind(grammar, sym)));   // 6 for a "Comment Line" start symbol
+            r.put("type", String.valueOf(sym.kind().code()));
+            r.dyn("group", () -> group.isPresent() ? String.valueOf(group.getAsInt()) : state.settings().unsetValue());
+            r.dyn("group.padded", () -> group.isPresent()
+                    ? padLeft(String.valueOf(group.getAsInt()), width) : state.settings().unsetValue());
+            r.put("description", sym.displayName());
         });
     }
 
-    private List<Scope> rules(Scope parent, RenderSettings s) {
-        List<String> ids = new IdentifierGenerator(s).ruleIds(grammar);
-        return loop(parent, s, grammar.productions(), (Production p, Map<String, String> v) -> {
-            v.put("index", String.valueOf(p.index()));
-            v.put("value", String.valueOf(p.index()));
-            v.put("id", ids.get(p.index()));
-            v.put("description", grammar.format(p));
-            v.put("nonterminalindex", String.valueOf(p.head()));
-            v.put("symbolcount", String.valueOf(p.size()));
+    private List<Scope> rules(Scope parent, RenderState state) {
+        List<String> ids = new IdentifierGenerator(state.settings()).ruleIds(grammar);
+        int idWidth = ids.stream().mapToInt(String::length).max().orElse(0);
+        int width = indexWidth();   // as in GOLD, rules are padded to the width of the largest *symbol* index
+        return loop(parent, state, grammar.productions(), (Production p, Row r) -> {
+            String id = ids.get(p.index());
+            r.put("index", String.valueOf(p.index()));
+            r.put("value", String.valueOf(p.index()));
+            r.put("value.padded", padLeft(String.valueOf(p.index()), width));
+            r.put("id", id);
+            r.put("id.padded", padRight(id, idWidth));
+            r.put("description", grammar.format(p));
+            r.put("name", "<" + grammar.symbol(p.head()).name() + ">");
+            r.put("nonterminalindex", String.valueOf(p.head()));
+            r.put("symbolcount", String.valueOf(p.size()));
+            r.dyn("symbollist", () -> join(p.body(), state.settings().delimiter()));
         });
     }
 
-    private List<Scope> ruleSymbols(Scope parent, RenderSettings s) {
+    private List<Scope> ruleSymbols(Scope parent, RenderState state) {
         Production p = require(parent, Production.class, "RULE-SYMBOLS");
-        return loop(parent, s, p.body(), (Integer symbol, Map<String, String> v) ->
-                v.put("symbolindex", String.valueOf(symbol)));
+        return loop(parent, state, p.body(), (Integer symbol, Row r) -> r.put("symbolindex", String.valueOf(symbol)));
     }
 
-    private List<Scope> charSets(Scope parent, RenderSettings s) {
+    private List<Scope> charSets(Scope parent, RenderState state) {
         List<CharSet> sets = grammar.charSets();
-        return loop(parent, s, sets, (CharSet cs, Map<String, String> v) -> {
-            v.put("index", String.valueOf(sets.indexOf(cs)));
-            v.put("charcount", String.valueOf(cs.size()));
-            v.put("chars.list", charList(cs, s));
-            v.put("chars.rangelist", rangeList(cs, s));
-            v.put("chars.xml", Xml.escapeAscii(cs.toRawChars()));
+        int[] next = {0};
+        return loop(parent, state, sets, (CharSet cs, Row r) -> {
+            r.put("index", String.valueOf(next[0]++));
+            r.put("charcount", String.valueOf(cs.size()));
+            r.put("chars.xml", Xml.escapeAscii(cs.toRawChars()));
+            r.dyn("chars.list", () -> join(codes(cs), state.settings().delimiter()));
+            r.dyn("chars.rangelist", () -> rangeList(cs, state.settings()));
         });
     }
 
-    private List<Scope> chars(Scope parent, RenderSettings s) {
+    private List<Scope> chars(Scope parent, RenderState state) {
         CharSet cs = require(parent, CharSet.class, "CHARS");
-        List<Integer> codes = new ArrayList<>();
-        for (CharSet.Range r : cs.ranges()) {
-            for (int c = r.lo(); c <= r.hi(); c++) {
-                codes.add(c);
-            }
-        }
-        return loop(parent, s, codes, (Integer code, Map<String, String> v) ->
-                v.put("unicodeindex", String.valueOf(code)));
+        return loop(parent, state, codes(cs), (Integer code, Row r) -> r.put("unicodeindex", String.valueOf(code)));
     }
 
-    private List<Scope> dfaStates(Scope parent, RenderSettings s) {
-        List<DfaState> states = grammar.dfaStates();
+    private List<Scope> dfaStates(Scope parent, RenderState state) {
         int[] next = {0};
-        return loop(parent, s, states, (DfaState d, Map<String, String> v) -> {
-            v.put("index", String.valueOf(next[0]++));
-            v.put("acceptindex", String.valueOf(d.acceptSymbol()));
-            v.put("edgecount", String.valueOf(d.edges().size()));
+        return loop(parent, state, grammar.dfaStates(), (DfaState d, Row r) -> {
+            r.put("index", String.valueOf(next[0]++));
+            r.put("acceptindex", String.valueOf(d.acceptSymbol()));
+            r.put("edgecount", String.valueOf(d.edges().size()));
         });
     }
 
-    private List<Scope> dfaEdges(Scope parent, RenderSettings s) {
+    private List<Scope> dfaEdges(Scope parent, RenderState state) {
         DfaState d = require(parent, DfaState.class, "DFA-EDGES");
-        return loop(parent, s, d.edges(), (DfaEdge e, Map<String, String> v) -> {
-            v.put("charsetindex", String.valueOf(e.charSetIndex()));
-            v.put("target", String.valueOf(e.target()));
+        return loop(parent, state, d.edges(), (DfaEdge e, Row r) -> {
+            r.put("charsetindex", String.valueOf(e.charSetIndex()));
+            r.put("target", String.valueOf(e.target()));
         });
     }
 
-    private List<Scope> lalrStates(Scope parent, RenderSettings s) {
+    private List<Scope> lalrStates(Scope parent, RenderState state) {
         int[] next = {0};
-        return loop(parent, s, grammar.lalrStates(), (LalrState l, Map<String, String> v) -> {
-            v.put("index", String.valueOf(next[0]++));
-            v.put("actioncount", String.valueOf(l.actions().size()));
+        return loop(parent, state, grammar.lalrStates(), (LalrState l, Row r) -> {
+            r.put("index", String.valueOf(next[0]++));
+            r.put("actioncount", String.valueOf(l.actions().size()));
         });
     }
 
-    private List<Scope> lalrActions(Scope parent, RenderSettings s) {
+    private List<Scope> lalrActions(Scope parent, RenderState state) {
         LalrState l = require(parent, LalrState.class, "LALR-ACTIONS");
-        return loop(parent, s, l.actions(), (LalrAction a, Map<String, String> v) -> {
-            v.put("symbolindex", String.valueOf(a.symbolId()));
-            v.put("action", String.valueOf(a.type().code()));
-            v.put("action.name", capitalized(a.type().name()));
-            v.put("value", String.valueOf(a.target()));
+        return loop(parent, state, l.actions(), (LalrAction a, Row r) -> {
+            String name = a.type().name().charAt(0) + a.type().name().substring(1).toLowerCase(Locale.ROOT);
+            r.put("symbolindex", String.valueOf(a.symbolId()));
+            r.put("action", String.valueOf(a.type().code()));
+            r.put("action.name", name);   // the older spelling; Action-Name is the same as actionname
+            r.put("actionname", name);
+            r.put("value", String.valueOf(a.target()));
         });
     }
 
-    private List<Scope> groups(Scope parent, RenderSettings s) {
+    private List<Scope> groups(Scope parent, RenderState state) {
         List<LexicalGroup> groups = grammar.groups();
-        return loop(parent, s, groups, (LexicalGroup g, Map<String, String> v) -> {
-            v.put("index", String.valueOf(groups.indexOf(g)));
-            v.put("name", g.name());
-            v.put("container", String.valueOf(g.containerSymbol()));
-            v.put("start", String.valueOf(g.startSymbol()));
-            v.put("end", String.valueOf(g.endSymbol()));
-            v.put("advance", String.valueOf(g.advance().ordinal()));   // Token = 0, Character = 1
-            v.put("ending", String.valueOf(g.ending().ordinal()));     // Open = 0, Closed = 1
-            v.put("nestingcount", String.valueOf(g.nesting().size()));
+        int[] next = {0};
+        return loop(parent, state, groups, (LexicalGroup g, Row r) -> {
+            r.put("index", String.valueOf(next[0]++));
+            r.put("name", g.name());
+            r.put("container", String.valueOf(g.containerSymbol()));
+            r.put("start", String.valueOf(g.startSymbol()));
+            r.put("end", String.valueOf(g.endSymbol()));
+            r.put("advance", String.valueOf(g.advance().ordinal()));   // Token = 0, Character = 1
+            r.put("ending", String.valueOf(g.ending().ordinal()));     // Open = 0, Closed = 1
+            r.put("nestingcount", String.valueOf(g.nesting().size()));
+            r.dyn("nestinglist", () -> join(g.nesting(), state.settings().delimiter()));
         });
     }
 
-    private List<Scope> nestedGroups(Scope parent, RenderSettings s) {
+    private List<Scope> nestedGroups(Scope parent, RenderState state) {
         LexicalGroup g = require(parent, LexicalGroup.class, "NESTED-GROUPS");
-        return loop(parent, s, g.nesting(), (Integer index, Map<String, String> v) ->
-                v.put("index", String.valueOf(index)));
+        int[] position = {0};
+        return loop(parent, state, g.nesting(), (Integer groupIndex, Row r) -> {
+            r.put("nestedindex", String.valueOf(position[0]++));          // the position in the nesting list, as in GOLD
+            r.put("nestedname", grammar.groups().get(groupIndex).name());
+            r.put("index", String.valueOf(groupIndex));                    // the nested group's own index (XML.pgt uses it)
+        });
     }
 
     // ----- helpers --------------------------------------------------------------------------------------
 
     /**
-     * Builds one scope per item: fills the variables, adds {@code %Delimiter%} (the delimiter for every item but
-     * the last, blanks for the last) and records the longest value of each variable for {@code .Padded}.
+     * Builds one scope per item: fills the variables and adds {@code %Delimiter%}, which is read when used: the
+     * delimiter in effect for every item but the last, blanks of the same length for the last.
      */
-    private static <T> List<Scope> loop(Scope parent, RenderSettings settings, List<T> items,
-                                        BiConsumer<T, Map<String, String>> filler) {
-        List<Map<String, String>> rows = new ArrayList<>();
-        Map<String, Integer> widths = new HashMap<>();
-        for (T item : items) {
-            Map<String, String> row = new HashMap<>();
-            filler.accept(item, row);
-            row.forEach((key, value) -> widths.merge(key, value.length(), Math::max));
-            rows.add(row);
-        }
-        String blank = " ".repeat(settings.delimiter().length());
+    private static <T> List<Scope> loop(Scope parent, RenderState state, List<T> items, BiConsumer<T, Row> filler) {
         List<Scope> scopes = new ArrayList<>();
-        for (int i = 0; i < rows.size(); i++) {
-            rows.get(i).put("delimiter", i < rows.size() - 1 ? settings.delimiter() : blank);
-            scopes.add(parent.child(rows.get(i), widths, items.get(i)));
+        for (int i = 0; i < items.size(); i++) {
+            Row row = new Row();
+            filler.accept(items.get(i), row);
+            boolean last = i == items.size() - 1;
+            row.dyn("delimiter", () -> {
+                String d = state.settings().delimiter();
+                return last ? " ".repeat(d.length()) : d;
+            });
+            scopes.add(parent.child(row.values, row.dynamic, items.get(i)));
         }
         return scopes;
     }
@@ -261,37 +306,34 @@ final class ScopeFactory {
         return type.cast(subject);
     }
 
-    private static String capitalized(String enumName) {
-        return enumName.charAt(0) + enumName.substring(1).toLowerCase(java.util.Locale.ROOT);
+    private static String padLeft(String text, int width) {
+        return " ".repeat(Math.max(0, width - text.length())) + text;
     }
 
-    private static String listSeparator(RenderSettings s) {
-        return (s.delimiter().isEmpty() ? "," : s.delimiter()) + " ";
+    private static String padRight(String text, int width) {
+        return text + " ".repeat(Math.max(0, width - text.length()));
     }
 
-    private static String charList(CharSet cs, RenderSettings s) {
-        List<String> codes = new ArrayList<>();
+    private static String join(List<Integer> numbers, String separator) {
+        return numbers.stream().map(String::valueOf).collect(Collectors.joining(separator));
+    }
+
+    private static List<Integer> codes(CharSet cs) {
+        List<Integer> codes = new ArrayList<>();
         for (CharSet.Range r : cs.ranges()) {
             for (int c = r.lo(); c <= r.hi(); c++) {
-                codes.add(String.valueOf(c));
+                codes.add(c);
             }
         }
-        return String.join(listSeparator(s), codes);
+        return codes;
     }
 
-    /** Runs of three or more consecutive characters are written as {@code lo..hi}. */
+    /** A run of two or more consecutive characters is written {@code first..last}; a lone one as itself. */
     private static String rangeList(CharSet cs, RenderSettings s) {
         List<String> parts = new ArrayList<>();
         for (CharSet.Range r : cs.ranges()) {
-            int length = r.hi() - r.lo() + 1;
-            if (length >= 3) {
-                parts.add(r.lo() + s.rangeChars() + r.hi());
-            } else {
-                for (int c = r.lo(); c <= r.hi(); c++) {
-                    parts.add(String.valueOf(c));
-                }
-            }
+            parts.add(r.lo() == r.hi() ? String.valueOf(r.lo()) : r.lo() + s.rangeChars() + r.hi());
         }
-        return String.join(listSeparator(s), parts);
+        return String.join(s.delimiter(), parts);
     }
 }

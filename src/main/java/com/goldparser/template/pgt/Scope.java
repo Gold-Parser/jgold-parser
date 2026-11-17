@@ -4,40 +4,48 @@ import com.goldparser.template.Xml;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
- * The variables visible to a piece of template text. Scopes form a chain: a nested loop sees its own variables
- * first, then those of the enclosing blocks. Variable names are matched ignoring case and hyphens, so the older
- * {@code %CharSetIndex%} and the newer {@code %Char-Set-Index%} spellings are the same variable.
+ * The variables visible to a piece of template text, and the substitution of {@code %Variable%} references.
  *
- * <p>Two suffixes work on any variable: {@code .XML} escapes the value for XML and {@code .Padded} right-pads it
- * to the longest value of that variable in the same loop.
+ * <p>Scopes form a chain: a nested loop sees its own variables first, then those of the enclosing blocks.
+ * Variable names are matched ignoring case and hyphens, so {@code %CharSetIndex%} and {@code %Char-Set-Index%} are the
+ * same variable. A variable can be <em>dynamic</em>, computed from the settings in effect at the moment it is read
+ * (the delimiter, for example, so that a {@code ##DELIMITER} line inside a loop applies to that loop). The suffix
+ * {@code .XML} escapes any value for XML.
+ *
+ * <p>Substitution follows GOLD Builder exactly ({@link #substitute}).
  */
 final class Scope {
     private final Scope parent;
     private final Map<String, String> values;
-    private final Map<String, Integer> widths;
+    private final Map<String, Supplier<String>> dynamic;
     private final Object subject;
 
-    private Scope(Scope parent, Map<String, String> values, Map<String, Integer> widths, Object subject) {
+    private Scope(Scope parent, Map<String, String> values, Map<String, Supplier<String>> dynamic, Object subject) {
         this.parent = parent;
         this.values = values;
-        this.widths = widths;
+        this.dynamic = dynamic;
         this.subject = subject;
     }
 
-    static Scope root() {
-        return new Scope(null, Map.of(), Map.of(), null);
+    /**
+     * @param values the global variables, keyed by normalized name
+     * @return the outermost scope
+     */
+    static Scope root(Map<String, String> values) {
+        return new Scope(null, values, Map.of(), null);
     }
 
     /**
-     * @param newValues variables keyed by normalized name
-     * @param newWidths longest value length per variable, for {@code .Padded}
+     * @param newValues  fixed variables, keyed by normalized name
+     * @param newDynamic variables computed when read, keyed by normalized name
      * @param newSubject the grammar object this scope describes (a production, a DFA state, ...)
      * @return a scope nested in this one
      */
-    Scope child(Map<String, String> newValues, Map<String, Integer> newWidths, Object newSubject) {
-        return new Scope(this, newValues, newWidths, newSubject);
+    Scope child(Map<String, String> newValues, Map<String, Supplier<String>> newDynamic, Object newSubject) {
+        return new Scope(this, newValues, newDynamic, newSubject);
     }
 
     /** @return the nearest enclosing subject of the given type, or {@code null} */
@@ -54,70 +62,111 @@ final class Scope {
         return name.toLowerCase(Locale.ROOT).replace("-", "");
     }
 
-    private Optional<String> lookupNormalized(String key) {
-        String direct = values.get(key);
-        if (direct != null) {
-            return Optional.of(direct);
+    private Optional<String> own(String key) {
+        Supplier<String> supplier = dynamic.get(key);
+        if (supplier != null) {
+            return Optional.of(supplier.get());
         }
-        if (key.endsWith(".padded")) {
-            String base = key.substring(0, key.length() - ".padded".length());
-            String value = values.get(base);
-            if (value != null) {
-                return Optional.of(pad(value, widths.getOrDefault(base, value.length())));
-            }
-        } else if (key.endsWith(".xml")) {
-            String value = values.get(key.substring(0, key.length() - ".xml".length()));
-            if (value != null) {
-                return Optional.of(Xml.escape(value));
+        return Optional.ofNullable(values.get(key));
+    }
+
+    private Optional<String> lookupNormalized(String key) {
+        Optional<String> direct = own(key);
+        if (direct.isPresent()) {
+            return direct;
+        }
+        if (key.endsWith(".xml")) {
+            Optional<String> base = own(key.substring(0, key.length() - ".xml".length()));
+            if (base.isPresent()) {
+                return Optional.of(Xml.escape(base.get()));
             }
         }
         return parent == null ? Optional.empty() : parent.lookupNormalized(key);
     }
 
-    private static String pad(String value, int width) {
-        StringBuilder sb = new StringBuilder(value);
-        while (sb.length() < width) {
-            sb.append(' ');
-        }
-        return sb.toString();
+    /**
+     * @param name a variable name as written between the percent signs, not trimmed
+     * @return its value, if the variable exists
+     */
+    Optional<String> lookup(String name) {
+        return lookupNormalized(normalize(name));
     }
 
     /**
-     * Replaces every known {@code %Variable%} in a line. Text that merely looks like a variable, such as
-     * {@code printf("%s")}, is left alone.
+     * Expands the variables in a line of template text <em>including its line terminator</em>, exactly as GOLD
+     * Builder does:
+     * <ul>
+     *   <li>a percent sign starts a variable name that runs to the next percent sign, or to the end of the text; so
+     *       a percent sign with no partner swallows the rest of the line, terminator included;</li>
+     *   <li>a blank name ({@code %%}, {@code % %}, or a percent sign at the very end of a line) stands for one
+     *       literal {@code %};</li>
+     *   <li>{@code %Col:n%} pads with spaces up to column {@code n}, if the line is not already past it;</li>
+     *   <li>any other name is looked up; a name that is not a variable produces nothing.</li>
+     * </ul>
      *
-     * @param line the template line
-     * @return the line with variables replaced
+     * @param text the template line followed by its line terminator
+     * @return the expanded text
      */
-    String substitute(String line) {
-        StringBuilder out = new StringBuilder(line.length());
+    String substitute(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        int column = 0;
         int i = 0;
-        while (i < line.length()) {
-            char c = line.charAt(i);
-            if (c == '%') {
-                int end = line.indexOf('%', i + 1);
-                if (end > i + 1 && isVariableName(line, i + 1, end)) {
-                    Optional<String> value = lookupNormalized(normalize(line.substring(i + 1, end)));
-                    if (value.isPresent()) {
-                        out.append(value.get());
-                        i = end + 1;
-                        continue;
-                    }
-                }
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (c != '%') {
+                out.append(c);
+                column = c == '\r' ? 0 : column + 1;
+                i++;
+                continue;
             }
-            out.append(c);
-            i++;
+            int end = text.indexOf('%', i + 1);
+            String name = end < 0 ? text.substring(i + 1) : text.substring(i + 1, end);
+            i = end < 0 ? text.length() : end + 1;
+            String value = valueOf(name, column);
+            out.append(value);
+            column += value.length();
         }
         return out.toString();
     }
 
-    private static boolean isVariableName(String s, int from, int to) {
-        for (int k = from; k < to; k++) {
-            char c = s.charAt(k);
-            if (!(Character.isLetterOrDigit(c) || c == '.' || c == '-')) {
-                return false;
-            }
+    private String valueOf(String name, int column) {
+        if (name.toUpperCase(Locale.ROOT).startsWith("COL:")) {
+            int target = (int) Math.rint(parseNumber(name.substring(4)));
+            return target >= column ? " ".repeat(target - column) : "";
         }
-        return true;
+        if (name.isBlank()) {
+            return "%";
+        }
+        return lookup(name).orElse("");
+    }
+
+    /** Reads the leading number of {@code text}, ignoring what follows it; 0 if there is none (Visual Basic's Val). */
+    static double parseNumber(String text) {
+        String s = text.strip();
+        int end = 0;
+        boolean digits = false;
+        boolean dot = false;
+        if (end < s.length() && (s.charAt(end) == '+' || s.charAt(end) == '-')) {
+            end++;
+        }
+        while (end < s.length()) {
+            char c = s.charAt(end);
+            if (Character.isDigit(c)) {
+                digits = true;
+            } else if (c == '.' && !dot) {
+                dot = true;
+            } else {
+                break;
+            }
+            end++;
+        }
+        if (!digits) {
+            return 0;
+        }
+        try {
+            return Double.parseDouble(s.substring(0, end));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }

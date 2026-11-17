@@ -2,6 +2,7 @@ package com.goldparser.template.pgt;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -12,18 +13,24 @@ import java.util.Optional;
  *   <li>{@code ##SYMBOLS ... ##END-SYMBOLS} becomes {@code {% for symbol in symbols %} ... {% endfor %}};
  *       non-loop blocks (parameters, table headers) only decide which variables are in scope;</li>
  *   <li>{@code %Index%}, {@code %Name%}, ... become {@code {{ symbol.index }}}, {@code {{ grammar.name }}}, ...;
- *       {@code %ID%} becomes a name built like {@link IdentifierGenerator} builds it, from the template's
- *       {@code ##ID-*} settings: the model's identifier fields ({@code symbol.identifier}, {@code rule.idParts}),
- *       the {@code Uppercase}, {@code Lowercase} or {@code Capitalized} filter for the case, and the ordinal that
- *       keeps duplicate names apart;</li>
- *   <li>{@code ##DELIMITER} is written into the template: {@code %Delimiter%} becomes
- *       {@code {{ loop.last ? " " : "," }}}; the other settings are applied during conversion;</li>
- *   <li>text that would confuse Pebble ({@code {{}, {@code {%}, {@code {#}) is escaped; text that only looks like a
- *       variable stays as it is.</li>
+ *       the output file variables work everywhere, as in GOLD;</li>
+ *   <li>{@code %ID%} becomes a name built like {@link IdentifierGenerator} builds it, from the template's
+ *       {@code ##ID-*} settings in effect where the loop starts: the model's identifier fields
+ *       ({@code symbol.identifier}, {@code rule.idParts}), the {@code Uppercase}, {@code Lowercase} or
+ *       {@code Capitalized} filter for the case, and the ordinal that keeps duplicate names apart;</li>
+ *   <li>settings are global and sequential, as in GOLD: {@code ##DELIMITER} written into the template turns
+ *       {@code %Delimiter%} into {@code {{ loop.last ? " " : "," }}} from that line on, whichever block it is in;</li>
+ *   <li>{@code %Col:n%} becomes {@code {{ col(n) }}}; {@code %%} is a literal percent sign;</li>
+ *   <li>the percent sign is read the way GOLD reads it: it starts a variable name that runs to the next percent
+ *       sign or to the end of the line <em>including its line break</em>, and a name that is not a variable
+ *       produces nothing (reported as a warning);</li>
+ *   <li>text that would confuse Pebble ({@code {{}, {@code {%}, {@code {#}) is escaped.</li>
  * </ul>
  *
- * <p>Known difference, reported as a warning: {@code .Padded} values are written without padding (Pebble cannot
- * measure the longest value of a loop). The output is otherwise identical to the PGT engine's.
+ * <p>Known difference, reported as a warning: {@code %ID.Padded%} is written without padding (Pebble cannot measure
+ * the longest name in a loop). Settings that change <em>inside</em> a loop body take effect at their line in the
+ * converted template, so text above the line sees the old value on every pass, where GOLD shows it the new value from
+ * the second pass on.
  *
  * <p>Pebble drops the newline that follows a tag, so a line ending in a {@code {{ ... }}} gets its line terminator
  * written twice; exactly one survives.
@@ -51,146 +58,163 @@ public final class PgtToPebbleConverter {
         run.out.append("{# ").append(template.header().name().isEmpty() ? "Template" : template.header().name())
                 .append(" - converted from ").append(sourceName).append(" by gold-parser-generator pgt2pebble #}")
                 .append(run.newline);
-        run.nodes(template.body(), null, RenderSettings.defaults());
+        run.nodes(template.body(), null);
         return new Result(run.out.toString(), template.header().fileExtension(), run.warnings);
     }
 
-    /** A block being converted, innermost last. */
-    private record Context(BlockKind kind, String variable, Context parent) { }
+    /**
+     * A block being converted, innermost last.
+     *
+     * @param entry the settings in effect where the block started (constant names are fixed then)
+     */
+    private record Context(BlockKind kind, String variable, Context parent, RenderSettings entry) { }
 
     /** State of one conversion. */
     private static final class Run {
         final StringBuilder out = new StringBuilder();
         final List<String> warnings = new ArrayList<>();
         final String newline;
+        /** The settings in effect at this point of the template; global, as in GOLD. */
+        RenderSettings settings = RenderSettings.defaults();
 
         Run(String newline) {
             this.newline = newline;
         }
 
-        void nodes(List<PgtTemplate.Node> nodes, Context context, RenderSettings settings) {
-            RenderSettings current = settings;
+        void warn(String message) {
+            if (!warnings.contains(message)) {
+                warnings.add(message);
+            }
+        }
+
+        void nodes(List<PgtTemplate.Node> nodes, Context context) {
             for (PgtTemplate.Node node : nodes) {
                 if (node instanceof PgtTemplate.Text) {
-                    line(((PgtTemplate.Text) node).content(), context, current);
+                    line(((PgtTemplate.Text) node).content(), context);
                 } else if (node instanceof PgtTemplate.SettingDirective) {
                     PgtTemplate.SettingDirective d = (PgtTemplate.SettingDirective) node;
-                    current = current.with(d.setting(), d.value());
+                    settings = settings.with(d.setting(), d.value());
                 } else {
-                    block((PgtTemplate.Block) node, context, current);
+                    block((PgtTemplate.Block) node, context);
                 }
             }
         }
 
-        void block(PgtTemplate.Block block, Context parent, RenderSettings settings) {
-            RenderSettings local = settings;
-            for (PgtTemplate.Node child : block.children()) {
-                if (child instanceof PgtTemplate.SettingDirective) {
-                    PgtTemplate.SettingDirective d = (PgtTemplate.SettingDirective) child;
-                    local = local.with(d.setting(), d.value());
-                }
-            }
+        void block(PgtTemplate.Block block, Context parent) {
             BlockKind kind = block.kind();
             if (!kind.isLoop()) {
-                nodes(block.children(), new Context(kind, null, parent), local);
+                nodes(block.children(), new Context(kind, null, parent, settings));
                 return;
             }
             String variable = loopVariable(kind);
             out.append("{% for ").append(variable).append(" in ").append(source(kind, parent))
                     .append(" %}").append(newline);
-            nodes(block.children(), new Context(kind, variable, parent), local);
+            nodes(block.children(), new Context(kind, variable, parent, settings));
             out.append("{% endfor %}").append(newline);
         }
 
-        /** Converts one template line; a line that ends with a tag gets a second terminator (see class comment). */
-        void line(String text, Context context, RenderSettings settings) {
-            boolean endsWithTag = false;
+        /**
+         * Converts one template line the way {@link Scope#substitute} reads it: the scan covers the line
+         * terminator too. A line that ends with a tag gets a second terminator (see class comment).
+         */
+        void line(String content, Context context) {
+            String text = content + newline;
+            boolean afterTag = false;
             int i = 0;
             while (i < text.length()) {
+                if (i == content.length() && afterTag) {
+                    out.append(newline);
+                }
                 char c = text.charAt(i);
                 if (c == '%') {
                     int end = text.indexOf('%', i + 1);
-                    if (end > i + 1 && isVariableName(text, i + 1, end)) {
-                        Optional<String> expression = variable(text.substring(i + 1, end), context, settings);
-                        if (expression.isPresent()) {
-                            if (!expression.get().isEmpty()) {
-                                out.append("{{ ").append(expression.get()).append(" }}");
-                                endsWithTag = true;
-                            }
-                            i = end + 1;
-                            continue;
-                        }
+                    String name = end < 0 ? text.substring(i + 1) : text.substring(i + 1, end);
+                    i = end < 0 ? text.length() : end + 1;
+                    String expression = percent(name, context);
+                    if (expression == null) {
+                        out.append('%');            // a blank name is one literal percent sign
+                        afterTag = false;
+                    } else if (!expression.isEmpty()) {
+                        out.append("{{ ").append(expression).append(" }}");
+                        afterTag = true;
                     }
+                    continue;
                 }
                 if (c == '{' && i + 1 < text.length() && "{%#".indexOf(text.charAt(i + 1)) >= 0) {
                     out.append("{{ \"{\" }}");   // a literal brace that Pebble would read as the start of a tag
-                    endsWithTag = true;
+                    afterTag = true;
                 } else {
                     out.append(c);
-                    endsWithTag = false;
+                    afterTag = false;
                 }
                 i++;
             }
-            out.append(newline);
-            if (endsWithTag) {
-                out.append(newline);
-            }
         }
 
-        private static boolean isVariableName(String s, int from, int to) {
-            for (int k = from; k < to; k++) {
-                char c = s.charAt(k);
-                if (!(Character.isLetterOrDigit(c) || c == '.' || c == '-')) {
-                    return false;
-                }
+        /**
+         * @return the Pebble expression for what GOLD writes for the text between two percent signs; an empty
+         *         string when it writes nothing; {@code null} when it writes a literal percent sign
+         */
+        private String percent(String name, Context context) {
+            if (name.toUpperCase(Locale.ROOT).startsWith("COL:")) {
+                int column = (int) Math.rint(Scope.parseNumber(name.substring(4)));
+                return "col(" + column + ")";
             }
-            return true;
+            if (name.isBlank()) {
+                return null;
+            }
+            Optional<String> expression = variable(name, context);
+            if (expression.isEmpty()) {
+                warn("'%" + name.strip() + "%' is not a variable; GOLD writes nothing for it, and so does the "
+                        + "converted template");
+                return "";
+            }
+            return expression.get();
         }
 
         // ----- variables ---------------------------------------------------------------------------
 
-        /** @return the Pebble expression for a PGT variable, empty string for "write nothing", or empty Optional */
-        Optional<String> variable(String rawName, Context context, RenderSettings settings) {
+        private Optional<String> variable(String rawName, Context context) {
             String key = Scope.normalize(rawName);
-            Optional<String> direct = lookup(key, context, settings);
+            Optional<String> direct = lookup(key, context);
             if (direct.isPresent()) {
                 return direct;
             }
-            if (key.endsWith(".padded")) {
-                Optional<String> base = lookup(key.substring(0, key.length() - ".padded".length()), context, settings);
-                if (base.isPresent()) {
-                    String warning = "'.Padded' variables are written without padding (Pebble cannot align "
-                            + "values to the longest one in a loop)";
-                    if (!warnings.contains(warning)) {
-                        warnings.add(warning);
-                    }
-                }
-                return base;
-            }
             if (key.endsWith(".xml")) {
-                return lookup(key.substring(0, key.length() - ".xml".length()), context, settings)
+                return lookup(key.substring(0, key.length() - ".xml".length()), context)
                         .map(e -> "(" + e + ") | XmlEscape");
             }
             return Optional.empty();
         }
 
-        private Optional<String> lookup(String key, Context context, RenderSettings settings) {
+        private Optional<String> lookup(String key, Context context) {
             for (Context c = context; c != null; c = c.parent()) {
-                Optional<String> found = expression(c, key, settings);
+                Optional<String> found = expression(c, key);
                 if (found.isPresent()) {
                     return found;
                 }
             }
-            return Optional.empty();
+            return output(key);
         }
 
-        private Optional<String> expression(Context c, String key, RenderSettings s) {
+        /** The output file variables, visible everywhere. */
+        private static Optional<String> output(String key) {
+            switch (key) {
+                case "outputfile": return Optional.of("output.file");
+                case "outputfilebase": return Optional.of("output.fileBase");
+                case "outputfilepath": return Optional.of("output.filePath");
+                case "outputpath": return Optional.of("output.path");
+                default: return Optional.empty();
+            }
+        }
+
+        private Optional<String> expression(Context c, String key) {
             String v = c.variable();
             if (v != null && key.equals("delimiter")) {
-                return Optional.of(delimiter(s));
+                return Optional.of(delimiter());
             }
             switch (c.kind()) {
-                case PARAMETERS: return parameter(key, s);
+                case PARAMETERS: return parameter(key);
                 case SYMBOL_TABLE: return only(key, "count", "symbols | length");
                 case RULE_TABLE: return only(key, "count", "rules | length");
                 case CHAR_SET_TABLE: return only(key, "count", "charSets | length");
@@ -201,23 +225,10 @@ public final class PgtToPebbleConverter {
                 case LALR_TABLE:
                     return key.equals("initialstate") ? Optional.of("grammar.initialLalrState")
                             : only(key, "count", "lalrStates | length");
-                case SYMBOLS:
-                    if (key.equals("id")) {
-                        return Optional.of(identifier(v, false, s, s.symbolPrefix()));
-                    }
-                    if (key.equals("group")) {   // the group index, or the ##UNSET-VALUE text when there is none
-                        return Optional.of(v + ".group | default(" + quote(s.unsetValue()) + ")");
-                    }
-                    return field(v, key, "index", "index", "value", "index", "name", "name", "kind", "legacyKind",
-                            "type", "kind", "description", "description");
-                case RULES:
-                    if (key.equals("id")) {
-                        return Optional.of(identifier(v, true, s, s.rulePrefix()));
-                    }
-                    return field(v, key, "index", "index", "value", "index", "description", "description",
-                            "nonterminalindex", "nonterminalIndex", "symbolcount", "symbolCount");
+                case SYMBOLS: return symbol(c, key);
+                case RULES: return rule(c, key);
                 case RULE_SYMBOLS: return field(v, key, "symbolindex", "index");
-                case CHAR_SETS: return charSet(v, key, s);
+                case CHAR_SETS: return charSet(v, key);
                 case CHARS: return only(key, "unicodeindex", v);
                 case DFA_STATES:
                     return field(v, key, "index", "index", "acceptindex", "acceptIndex", "edgecount", "edgeCount");
@@ -225,44 +236,78 @@ public final class PgtToPebbleConverter {
                 case LALR_STATES: return field(v, key, "index", "index", "actioncount", "actionCount");
                 case LALR_ACTIONS:
                     return field(v, key, "symbolindex", "symbolIndex", "action", "action",
-                            "action.name", "actionName", "value", "value");
+                            "actionname", "actionName", "action.name", "actionName", "value", "value");
                 case GROUPS:
+                    if (key.equals("nestinglist")) {
+                        return Optional.of(v + ".nesting | join(" + quote(settings.delimiter()) + ")");
+                    }
                     return field(v, key, "index", "index", "name", "name", "container", "container",
                             "start", "start", "end", "end", "advance", "advance", "ending", "ending",
                             "nestingcount", "nestingCount");
-                case NESTED_GROUPS: return only(key, "index", v);
+                case NESTED_GROUPS:
+                    return field(v, key, "nestedindex", "position", "nestedname", "name", "index", "index");
                 default: return Optional.empty();
             }
         }
 
-        private Optional<String> parameter(String key, RenderSettings s) {
+        private Optional<String> symbol(Context c, String key) {
+            String v = c.variable();
+            switch (key) {
+                case "id": return Optional.of(identifier(v, false, c.entry(), c.entry().symbolPrefix()));
+                case "id.padded": return Optional.of(unpadded(identifier(v, false, c.entry(), c.entry().symbolPrefix())));
+                case "group": return Optional.of(v + ".group | default(" + quote(settings.unsetValue()) + ")");
+                case "group.padded": return Optional.of(v + ".paddedGroup | default(" + quote(settings.unsetValue()) + ")");
+                default:
+                    return field(v, key, "index", "index", "value", "index", "value.padded", "paddedIndex",
+                            "name", "name", "kind", "legacyKind", "type", "kind", "description", "description");
+            }
+        }
+
+        private Optional<String> rule(Context c, String key) {
+            String v = c.variable();
+            switch (key) {
+                case "id": return Optional.of(identifier(v, true, c.entry(), c.entry().rulePrefix()));
+                case "id.padded": return Optional.of(unpadded(identifier(v, true, c.entry(), c.entry().rulePrefix())));
+                case "symbollist": return Optional.of(v + ".symbolIndices | join(" + quote(settings.delimiter()) + ")");
+                default:
+                    return field(v, key, "index", "index", "value", "index", "value.padded", "paddedIndex",
+                            "description", "description", "name", "name", "nonterminalindex", "nonterminalIndex",
+                            "symbolcount", "symbolCount");
+            }
+        }
+
+        /** {@code %ID.Padded%} cannot be padded to the longest name in Pebble; say so, once. */
+        private String unpadded(String identifierExpression) {
+            warn("'ID.Padded' is written without padding (Pebble cannot align values to the longest one in a loop)");
+            return identifierExpression;
+        }
+
+        private Optional<String> parameter(String key) {
             switch (key) {
                 case "name": return Optional.of("grammar.name");
                 case "version": return Optional.of("grammar.version");
                 case "author": return Optional.of("grammar.author");
                 case "about": return Optional.of("grammar.about");
                 case "casesensitive":
-                    return Optional.of("grammar.caseSensitive ? " + quote(s.trueValue()) + " : " + quote(s.falseValue()));
+                    return Optional.of("grammar.caseSensitive ? " + quote(settings.trueValue()) + " : "
+                            + quote(settings.falseValue()));
                 case "startsymbol": return Optional.of("grammar.startSymbol");
                 case "characterset": return Optional.of("grammar.characterSet");
                 case "charactermapping": return Optional.of("grammar.characterMapping");
                 case "generatedby": return Optional.of("grammar.generatedBy");
                 case "generateddate": return Optional.of("grammar.generatedDate");
-                case "outputfile": return Optional.of("output.file");
-                case "outputfilebase": return Optional.of("output.fileBase");
-                case "outputfilepath": return Optional.of("output.filePath");
-                case "outputpath": return Optional.of("output.path");
                 default: return Optional.empty();
             }
         }
 
-        private Optional<String> charSet(String v, String key, RenderSettings s) {
+        private Optional<String> charSet(String v, String key) {
+            String separator = quote(settings.delimiter());
             switch (key) {
-                case "chars.list": return Optional.of(v + ".chars | join(" + quote(listSeparator(s)) + ")");
+                case "chars.list": return Optional.of(v + ".chars | join(" + separator + ")");
                 case "chars.rangelist": {
-                    String joined = v + ".rangeParts | join(" + quote(listSeparator(s)) + ")";
-                    return Optional.of(s.rangeChars().equals("..") ? joined
-                            : "(" + joined + ") | replace({\"..\": " + quote(s.rangeChars()) + "})");
+                    String joined = v + ".rangeParts | join(" + separator + ")";
+                    return Optional.of(settings.rangeChars().equals("..") ? joined
+                            : "(" + joined + ") | replace({\"..\": " + quote(settings.rangeChars()) + "})");
                 }
                 case "chars.xml": return Optional.of(v + ".charsXml");
                 default: return field(v, key, "index", "index", "charcount", "charCount");
@@ -290,7 +335,7 @@ public final class PgtToPebbleConverter {
          * prefix and separator written out, then the identifier text from the model ({@code symbol.identifier}, or
          * {@code rule.idParts} joined by the separator, or only {@code rule.idHead} when rule bodies are off) in the
          * {@code ##ID-CASE}, and the ordinal that keeps duplicates apart (appended with no separator, only when it
-         * is 2 or more).
+         * is 2 or more). The settings are those in effect where the loop started, as in GOLD.
          */
         private static String identifier(String variable, boolean rule, RenderSettings s, String rawPrefix) {
             String filter = caseFilter(s.idCase());
@@ -319,16 +364,12 @@ public final class PgtToPebbleConverter {
             }
         }
 
-        private static String delimiter(RenderSettings s) {
-            String d = s.delimiter();
+        private String delimiter() {
+            String d = settings.delimiter();
             if (d.isEmpty()) {
                 return "";
             }
             return "loop.last ? " + quote(" ".repeat(d.length())) + " : " + quote(d);
-        }
-
-        private static String listSeparator(RenderSettings s) {
-            return (s.delimiter().isEmpty() ? "," : s.delimiter()) + " ";
         }
 
         /** A Pebble string literal; Pebble has no escapes, so the quote character not used by the text is chosen. */
@@ -367,7 +408,7 @@ public final class PgtToPebbleConverter {
                 case CHARS: return parent.variable() + ".chars";
                 case DFA_EDGES: return parent.variable() + ".edges";
                 case LALR_ACTIONS: return parent.variable() + ".actions";
-                default: return parent.variable() + ".nesting";
+                default: return parent.variable() + ".nestedGroups";
             }
         }
     }

@@ -364,13 +364,9 @@ public final class TestRunner {
             List<String> lines = out.lines().toList();
             int n = calc.symbols().size();
             eq("N=" + n, lines.get(0));
-            check(lines.get(1).startsWith("[EOF") && lines.get(1).endsWith("|0 ],."), lines.get(1));   // default case is "as is"
+            check(lines.get(1).startsWith("[EOF") && lines.get(1).endsWith("| 0],."), lines.get(1));   // default case is "as is"
             check(lines.get(n).endsWith("|" + (n - 1) + "] ."), "last delimiter is blank: " + lines.get(n));
             check(lines.get(1).indexOf('|') == lines.get(2).indexOf('|'), "ids are aligned");
-        });
-        test("unknown and printf-like percent text is left alone", () -> {
-            eq("printf(\"%s %d%%\") %Nope% Calc",
-                    render.apply(named, "##PARAMETERS\nprintf(\"%s %d%%\") %Nope% %Name%\n##END-PARAMETERS\n").trim());
         });
         test("hyphenated variable names are aliases", () -> {
             String out = render.apply(calc, "##DFA-TABLE\n%Initial-State%/%InitialState%\n##END-DFA-TABLE\n");
@@ -432,7 +428,6 @@ public final class TestRunner {
                 {"##END-SYMBOLS\n", "line 1", "no matching"},
                 {"##RULE-SYMBOLS\n##END-RULE-SYMBOLS\n", "line 1", "not allowed at the top level"},
                 {"##SYMBOLS\n##RULES\n##END-RULES\n##END-SYMBOLS\n", "line 2", "not allowed inside ##SYMBOLS"},
-                {"##ID-CASE Weird\n", "line 1", "ID-CASE"},
                 {"##NOTES\ntext\n", "line 1", "NOTES"}}) {
             test("template error: " + bad[2], () -> {
                 try {
@@ -623,17 +618,19 @@ public final class TestRunner {
             check(out.contains("\"SYMBOL_\" ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : \"\")"), out);
             check(out.contains("\"RULE_\" ~ (rule.idParts | Uppercase | join(\"_\")) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : \"\")"), out);
         });
-        test("text that Pebble would misread is escaped; lookalike variables are kept", () -> {
-            String text = "a {{ b }} {% c %} {# d #} {%Name%} printf(\"%s %d\") %Nope%\n";
-            String converted = convert.apply("##PARAMETERS\n" + text.replace("{%Name%}", "{x}") + "##END-PARAMETERS\n").template();
-            String generated = pebble.apply("t.peb", converted);
-            eq(text.replace("{%Name%}", "{x}"), generated);
+        test("text that Pebble would misread is escaped", () -> {
+            String text = "a {{ b }} {%%} {# d #} {x} {{{ y\n";   // %% is one literal percent sign
+            String generated = pebble.apply("t.peb", convert.apply(text).template());
+            eq("a {{ b }} {%} {# d #} {x} {{{ y\n", generated);
+            eq(render.apply(calc, text), generated);
+            eq("{Calc}\n", render.apply(named, "##PARAMETERS\n{%Name%}\n##END-PARAMETERS\n"));
+            eq("{Tiny Calc}\n", pebble.apply("t.peb", convert.apply("##PARAMETERS\n{%Name%}\n##END-PARAMETERS\n").template()));
         });
         test("padding is reported as a warning, not silently dropped", () -> {
             PgtToPebbleConverter.Result r = convert.apply("##SYMBOLS\n%ID.Padded% = %Value.Padded%\n##END-SYMBOLS\n");
             eq(1, r.warnings().size());
             check(r.warnings().get(0).contains("Padded"), r.warnings().get(0));
-            check(r.template().contains("{{ symbol.index }}"), r.template());
+            check(r.template().contains("{{ symbol.paddedIndex }}"), "Value.Padded is converted exactly: " + r.template());
         });
         test("malformed program templates are reported", () -> {
             try {
@@ -1125,6 +1122,149 @@ public final class TestRunner {
                 }
             }
             eq(30, compared);
+        });
+
+        System.out.println("GOLD Builder fidelity: padding, percent signs, columns, settings, variables");
+        CompiledGrammar nestedGroups = compile("\"Start Symbol\" = <S>\nId = {Letter}+\nComment Start = '(*'\nComment End = '*)'\n"
+                + "Comment Block @= { Nesting = All }\nComment Line = '//'\n<S> ::= Id\n");
+        CompiledGrammar tinySymbols = compile("\"Start Symbol\" = <S>\n<S> ::= a b\n");
+        java.util.function.Function<List<Integer>, String> commas = list ->
+                list.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+        test("Value.Padded is padded on the left, ID.Padded on the right, each to the widest", () -> {
+            List<String> symbols = render.apply(calc, "##SYMBOLS\n[%Value.Padded%][%ID.Padded%]\n##END-SYMBOLS\n").lines().toList();
+            eq(13, symbols.size());                                   // indexes 0..12: two digits wide
+            eq("[ 0][EOF       ]", symbols.get(0));                   // "Whitespace" is the longest id (10)
+            eq("[12][F         ]", symbols.get(12));
+            check(symbols.stream().map(String::length).distinct().count() == 1, "aligned: " + symbols);
+            // rules are padded to the width of the largest SYMBOL index, as GOLD does
+            List<String> rules = render.apply(calc, "##RULES\n[%Value.Padded%][%ID.Padded%]\n##END-RULES\n").lines().toList();
+            eq(9, rules.size());
+            check(rules.get(0).startsWith("[ 0][EPlus") && rules.get(8).startsWith("[ 8][FNumber"), rules.toString());
+            check(rules.stream().map(String::length).distinct().count() == 1, "aligned: " + rules);
+            check(render.apply(tinySymbols, "##SYMBOLS\n[%Value.Padded%]\n##END-SYMBOLS\n").lines().allMatch(l -> l.length() == 3), "six symbols: one digit");
+        });
+        test("Group.Padded, and padded variables that GOLD does not define are empty", () -> {
+            String pad = " ".repeat(String.valueOf(withGroups.symbols().size() - 1).length() - 1);
+            List<String> lines = render.apply(withGroups, "##UNSET-VALUE '-'\n##SYMBOLS\n[%Group%][%Group.Padded%]\n##END-SYMBOLS\n").lines().toList();
+            check(lines.contains("[-][-]") && lines.contains("[0][" + pad + "0]") && lines.contains("[1][" + pad + "1]"), lines.toString());
+            eq("[]\n", render.apply(calc, "##PARAMETERS\n[%Name.Padded%]\n##END-PARAMETERS\n"));
+            check(render.apply(calc, "##SYMBOLS\n[%Index.Padded%]\n##END-SYMBOLS\n").lines().allMatch(l -> l.equals("[]")), "Index has no Padded variant");
+        });
+        test("%% is a percent sign; a name that is not a variable writes nothing", () -> {
+            eq("100% sure\n", render.apply(calc, "100%% sure\n"));
+            eq("a % b\n", render.apply(calc, "a % % b\n"));                         // '% %' is a blank name too
+            eq("[]\n", render.apply(calc, "[%Nope%]\n"));
+            eq("[]\n", render.apply(calc, "[% Name %]\n"));                         // names are not trimmed
+            eq("[Calc]\n", render.apply(named, "##PARAMETERS\n[%name%]\n##END-PARAMETERS\n"));
+            eq("[Calc]\n", render.apply(named, "##PARAMETERS\n[%NAME%]\n##END-PARAMETERS\n"));
+        });
+        test("a percent sign with no partner swallows the rest of the line, line break included", () -> {
+            eq("a next\n", render.apply(calc, "a %Nope b\nnext\n"));
+            eq("100%x\n", render.apply(calc, "100%\nx\n"));                          // the lone % takes the line break and becomes a %
+            // the real C template line from the Kessels sample: GOLD loses the rest of the line and its break
+            eq("fprintf(stdout, \"if (x) {\n", render.apply(calc, "fprintf(stdout, \"%s.\\n\", Message);\nif (x) {\n"));
+        });
+        test("%Col:n% pads to column n, never backwards", () -> {
+            eq("ab    c\n", render.apply(calc, "ab%Col:6%c\n"));
+            eq("abcdefx\n", render.apply(calc, "abcdef%Col:3%x\n"));
+            eq("abc|\n", render.apply(calc, "abc%Col:3%|\n"));
+            eq("Calc    |\n", render.apply(named, "##PARAMETERS\n%Name%%COL:8%|\n##END-PARAMETERS\n"));  // counts what a variable wrote
+            eq("a   |\n", render.apply(calc, "a%col: 4%|\n"));
+            eq("a   |\n", render.apply(calc, "a%Col:4abc%|\n"));                     // the number is read like Visual Basic's Val
+            eq("a   |\n", render.apply(calc, "a%Col:4.5%|\n"));                      // rounded to even
+            eq("a     |\n", render.apply(calc, "a%Col:5.5%|\n"));
+            eq("a|\n", render.apply(calc, "a%Col:%|\n"));
+        });
+        test("settings are global: a directive stays in effect after its block, and applies to a loop from its first line", () -> {
+            List<String> rules = render.apply(calc, "##SYMBOL-TABLE\n##DELIMITER ';'\n##END-SYMBOL-TABLE\n##RULES\n%Index%%Delimiter%\n##END-RULES\n").lines().toList();
+            eq(List.of("0;", "1;", "2;", "3;", "4;", "5;", "6;", "7;", "8 "), rules);
+            List<String> first = render.apply(calc, "##SYMBOLS\n##DELIMITER ','\n%Name%%Delimiter%|\n##END-SYMBOLS\n").lines().toList();
+            eq("EOF,|", first.get(0));
+            eq("Error,|", first.get(1));
+            eq("F |", first.get(first.size() - 1));
+        });
+        test("constant names are fixed where a loop starts; a later directive changes the next loop", () -> {
+            List<String> lines = render.apply(calc, "##SYMBOLS\n##ID-CASE UPPERCASE\n%ID%\n##END-SYMBOLS\n##SYMBOLS\n%ID%\n##END-SYMBOLS\n").lines().toList();
+            check(lines.subList(0, 13).contains("Error") && !lines.subList(0, 13).contains("ERROR"), "first loop keeps the old case: " + lines);
+            check(lines.subList(13, 26).contains("ERROR"), "second loop uses the new one: " + lines);
+        });
+        test("a directive in the middle of a loop body applies from there, on every pass", () -> {
+            List<String> lines = render.apply(tinySymbols, "##SYMBOLS\nA%Delimiter%\n##DELIMITER '.'\nB%Delimiter%\n##END-SYMBOLS\n").lines().toList();
+            eq(12, lines.size());
+            eq(List.of("A", "B.", "A.", "B."), lines.subList(0, 4));               // the first pass has not seen the directive yet at "A"
+            eq(List.of("A ", "B "), lines.subList(10, 12));                         // the last item shows blanks
+        });
+        test("##ID-CASE: a word GOLD does not know means as is", () -> {
+            String plain = render.apply(punct, idTemplate);
+            for (String word : List.of("Weird", "Titlecase", "snake_case", "''", "AsIs", "NONE")) {
+                eq(plain, render.apply(punct, "##ID-CASE " + word + "\n" + idTemplate));
+            }
+            check(!plain.equals(render.apply(punct, "##ID-CASE Uppercase\n" + idTemplate)), "but known words still work");
+        });
+        test("Rule: Name, Symbol-Count and Symbol-List; Symbol-Index in a rule's symbols", () -> {
+            List<String> lines = render.apply(calc, "##DELIMITER ','\n##RULES\n%Name%|%Symbol-Count%|%Symbol-List%\n##END-RULES\n").lines().toList();
+            eq("<E>|3|" + commas.apply(calc.production(0).body()), lines.get(0));
+            check(lines.get(2).startsWith("<E>|1|"), lines.get(2));
+            eq("<F>|3|" + commas.apply(calc.production(7).body()), lines.get(7));
+            List<Integer> body = calc.production(0).body();
+            List<String> symbols = render.apply(calc, "##DELIMITER ','\n##RULES\n##RULE-SYMBOLS\n%Symbol-Index%%Delimiter%\n##END-RULE-SYMBOLS\n##END-RULES\n").lines().toList();
+            eq(List.of(body.get(0) + ",", body.get(1) + ",", body.get(2) + " "), symbols.subList(0, 3));
+        });
+        test("Group variables: Nesting-Count, Nesting-List, Nested-Index, Nested-Name", () -> {
+            List<String> lines = render.apply(nestedGroups, "##DELIMITER ','\n##GROUP-TABLE\n##GROUPS\n%Name%|%Nesting-Count%|%Nesting-List%\n"
+                    + "##NESTED-GROUPS\n  %Nested-Index%=%Nested-Name%/%Index%\n##END-NESTED-GROUPS\n##END-GROUPS\n##END-GROUP-TABLE\n").lines().toList();
+            eq(List.of("Comment Block|2|0,1", "  0=Comment Block/0", "  1=Comment Line/1", "Comment Line|0|"), lines);
+        });
+        test("the output file variables work everywhere, not only in PARAMETERS", () -> {
+            eq("out.txt|out\n", render.apply(calc, "%Output-File%|%Output-File-Base%\n"));
+            eq("out.txt:EOF", render.apply(calc, "##SYMBOLS\n%Output-File%:%Name%\n##END-SYMBOLS\n").lines().findFirst().orElse(""));
+            check(render.apply(calc, "##RULES\n##RULE-SYMBOLS\n%Output-File-Path%\n##END-RULE-SYMBOLS\n##END-RULES\n").lines().findFirst().orElse("").endsWith("out.txt"), "nested loop");
+            check(render.apply(calc, "%OutputPath%").strip().endsWith(java.io.File.separator), "the path ends with the separator");
+            check(render.apply(calc, "##PARAMETERS\n%OutputFileBase%\n##END-PARAMETERS\n").startsWith("out"), "still available in PARAMETERS");
+        });
+        test("character set lists join with the delimiter exactly; runs of two or more are ranges", () -> {
+            CompiledGrammar pairs = compile("\"Start Symbol\" = <S>\nX = [ab] [ac] {Digit}\n<S> ::= X\n");
+            String out = render.apply(pairs, "##DELIMITER ','\n##RANGE-CHARS '..'\n##CHAR-SET-TABLE\n##CHAR-SETS\n%Chars.List%|%Chars.Range-List%\n##END-CHAR-SETS\n##END-CHAR-SET-TABLE\n");
+            check(out.contains("97,98|97..98"), "two consecutive characters form a range: " + out);
+            check(out.contains("97,99|97,99"), "a gap does not: " + out);
+            check(out.contains("48,49,50,51,52,53,54,55,56,57|48..57"), out);
+            check(render.apply(pairs, "##DELIMITER ' - '\n##RANGE-CHARS '~'\n##CHAR-SET-TABLE\n##CHAR-SETS\n%Chars.Range-List%\n##END-CHAR-SETS\n##END-CHAR-SET-TABLE\n").contains("97~98"), "range chars");
+        });
+
+        System.out.println("The Pebble converter reproduces them");
+        test("converted templates match the PGT engine on percent signs, columns, padding, groups and settings", () -> {
+            String template = "##DELIMITER ','\n##UNSET-VALUE '-'\n"
+                    + "##SYMBOLS\n%Value.Padded% %Group.Padded%|%Kind%|%Group%%Delimiter% 100%% %Nope%x%Col:34%|\n##END-SYMBOLS\n"
+                    + "##RULES\n%Name%|%Value.Padded%|%Symbol-Count%|%Symbol-List%|%Description.XML%\n##END-RULES\n"
+                    + "##GROUP-TABLE\n##GROUPS\n%Name%|%Nesting-Count%|%Nesting-List%\n##NESTED-GROUPS\n  %Nested-Index%=%Nested-Name%/%Index%\n##END-NESTED-GROUPS\n##END-GROUPS\n##END-GROUP-TABLE\n"
+                    + "##CHAR-SET-TABLE\n##RANGE-CHARS '-'\n##CHAR-SETS\n%Chars.List%|%Chars.Range-List%\n##END-CHAR-SETS\n##END-CHAR-SET-TABLE\n"
+                    + "##LALR-TABLE\n##LALR-STATES\n%Index%:%Action-Count%\n##LALR-ACTIONS\n  %Symbol-Index% %Action-Name% %Action% %Value%%Delimiter%\n##END-LALR-ACTIONS\n##END-LALR-STATES\n##END-LALR-TABLE\n"
+                    + "%Output-File%|%Output-File-Base%|%Output-File-Path%|%Output-Path%\n"
+                    + "100%\nlast line %Name\nend\n";
+            PgtToPebbleConverter.Result converted = converter.convert(template, "t.pgt");
+            for (CompiledGrammar g : List.of(calc, withGroups, nestedGroups, tinySymbols)) {
+                Path dir = Files.createTempDirectory("fid");                 // one directory: the output path is part of the text
+                Path pgtFile = dir.resolve("t.pgt");
+                Path pebFile = dir.resolve("t.txt.peb");
+                Files.writeString(pgtFile, template);
+                Files.writeString(pebFile, converted.template());
+                GenerationRequest req = GenerationRequest.forFile(g, dir.resolve("out.txt")).withClock(fixed);
+                eq(pgt.generate(pgtFile, req).content(), pebbleEngine.generate(pebFile, req).content());
+            }
+            check(converted.warnings().stream().anyMatch(w -> w.contains("%Nope%")), "the unknown variable is reported: " + converted.warnings());
+        });
+        test("a column function and the new model fields work in hand-written Pebble templates", () -> {
+            eq("ab    c", pebble.apply("t.peb", "ab{{ col(6) }}c"));
+            eq("abcdefx", pebble.apply("t.peb", "abcdef{{ col(3) }}x"));
+            eq("Tiny Calc   |", pebble.apply("t.peb", "{{ grammar.name }}{{ col(12) }}|"));
+            eq("a   b\nc  d", pebble.apply("t.peb", "a{{ col(4) }}b\nc{{ col(3) }}d"));
+            eq("<Add Exp>|2|0", pebble.apply("t.peb", "{{ rules[0].name }}|{{ rules[0].terminals | length }}|{{ rules[0].paddedIndex | trim }}"));
+            try {
+                pebble.apply("t.peb", "{{ col('x') }}");
+                throw new AssertionError("expected TemplateException");
+            } catch (TemplateException e) {
+                check(e.getMessage().contains("col()"), e.getMessage());
+            }
         });
 
         System.out.println("Sample grammars (compile with shift-over-reduce, then CGT round trip)");

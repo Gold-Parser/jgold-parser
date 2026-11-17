@@ -36,18 +36,22 @@ import java.util.OptionalInt;
  *       punctuation spelled out, e.g. {@code AddExp}, {@code Plus}), idOrdinal (1 for the first symbol with this
  *       identifier ignoring case, 2 for the next, ...), kind (the type code), legacyKind (as kind, but 6 for the start
  *       symbol of a {@code Comment Line} group), kindName, group (index of the group the symbol belongs to, or null),
- *       description, terminal, nonTerminal</li>
+ *       description, paddedIndex (the index padded on the left to the width of the largest symbol index), paddedGroup
+ *       (the same for the group, or null), terminal, nonTerminal</li>
  *   <li>{@code rules} (also {@code productions}): index, description, head (a symbol), nonterminalIndex,
  *       symbolCount, symbols, terminals (the content terminals of the body), idHead (the head as identifier text,
  *       hyphens dropped), idParts (idHead followed by the identifier text of each content terminal: the raw material
  *       of constant names), idOrdinal and idHeadOrdinal (1 for the first rule with these idParts, or this idHead,
- *       ignoring case; 2 for the next, ...; append them to keep constant names unique)</li>
+ *       ignoring case; 2 for the next, ...; append them to keep constant names unique), name (the head in angle
+ *       brackets, e.g. {@code <Add Exp>}), symbolIndices (the symbol index of each handle symbol), paddedIndex (as for
+ *       symbols)</li>
  *   <li>{@code charSets}: index, charCount, chars (code points), ranges ({@code lo, hi, count}), rangeParts
  *       (strings such as {@code 48..57}), charsXml</li>
  *   <li>{@code dfaStates}: index, acceptIndex, edgeCount, edges ({@code charSetIndex, target})</li>
  *   <li>{@code lalrStates}: index, actionCount, actions ({@code symbolIndex, action, actionName, value})</li>
  *   <li>{@code groups}: index, name, container, start, end, advance, advanceName, ending, endingName,
- *       nestingCount, nesting</li>
+ *       nestingCount, nesting (the indexes of the nested groups), nestedGroups ({@code position, index, name} of each
+ *       nested group)</li>
  * </ul>
  */
 public final class PebbleModel {
@@ -115,6 +119,15 @@ public final class PebbleModel {
         return m;
     }
 
+    /** GOLD pads symbol and rule indexes to the width of the largest symbol index. */
+    private static int indexWidth(CompiledGrammar g) {
+        return String.valueOf(Math.max(g.symbols().size() - 1, 0)).length();
+    }
+
+    private static String padLeft(String text, int width) {
+        return " ".repeat(Math.max(0, width - text.length())) + text;
+    }
+
     /** Counts how often a name (ignoring letter case) was used so far: 1 for the first, 2 for the next, ... */
     private static <K> int occurrence(Map<K, Integer> seen, K key) {
         return seen.merge(key, 1, Integer::sum);
@@ -132,6 +145,8 @@ public final class PebbleModel {
         m.put("legacyKind", SymbolGroups.kind(g, s));
         m.put("kindName", s.kind().name());
         m.put("group", group.isPresent() ? (Object) group.getAsInt() : null);
+        m.put("paddedIndex", padLeft(String.valueOf(s.index()), indexWidth(g)));
+        m.put("paddedGroup", group.isPresent() ? padLeft(String.valueOf(group.getAsInt()), indexWidth(g)) : null);
         m.put("description", s.displayName());
         m.put("terminal", s.isTerminalLike());
         m.put("nonTerminal", s.isNonTerminal());
@@ -158,8 +173,11 @@ public final class PebbleModel {
         m.put("index", p.index());
         m.put("description", g.format(p));
         m.put("head", symbols.get(p.head()));
+        m.put("name", "<" + g.symbol(p.head()).name() + ">");
+        m.put("paddedIndex", padLeft(String.valueOf(p.index()), indexWidth(g)));
         m.put("nonterminalIndex", p.head());
         m.put("symbolCount", p.size());
+        m.put("symbolIndices", new ArrayList<Object>(p.body()));
         m.put("symbols", body);
         m.put("terminals", terminals);
         m.put("idHead", head);
@@ -186,7 +204,7 @@ public final class PebbleModel {
                 for (int c = r.lo(); c <= r.hi(); c++) {
                     chars.add(c);
                 }
-                if (count >= 3) {
+                if (count >= 2) {
                     parts.add(r.lo() + ".." + r.hi());
                 } else {
                     for (int c = r.lo(); c <= r.hi(); c++) {
@@ -266,6 +284,16 @@ public final class PebbleModel {
             m.put("endingName", gr.ending().name());
             m.put("nestingCount", gr.nesting().size());
             m.put("nesting", new ArrayList<Object>(gr.nesting()));
+            List<Object> nested = new ArrayList<>();
+            for (int position = 0; position < gr.nesting().size(); position++) {
+                int groupIndex = gr.nesting().get(position);
+                Map<String, Object> n = new LinkedHashMap<>();
+                n.put("position", position);
+                n.put("index", groupIndex);
+                n.put("name", g.groups().get(groupIndex).name());
+                nested.add(n);
+            }
+            m.put("nestedGroups", nested);
             list.add(m);
         }
         return list;

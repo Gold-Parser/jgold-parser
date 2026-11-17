@@ -10,7 +10,7 @@ dependency.
 mvn package                                   # compile, run the tests, build target/gold-parser-generator-1.0.0.jar
 java -jar target/gold-parser-generator-1.0.0.jar --help      # dependencies are in target/lib
 ```
-Requires JDK 21 and Maven. `mvn package` runs the test suite (120 checks, `com.goldparser.TestRunner`) in the `test` phase
+Requires JDK 21 and Maven. `mvn package` runs the test suite (133 checks, `com.goldparser.TestRunner`) in the `test` phase
 through `exec-maven-plugin`; skip it with `-Dexec.skip=true`.
 
 Without Maven: put the Pebble, slf4j-api and unbescape jars in `PEBBLE_CLASSPATH` and use `./build.sh` (or
@@ -49,10 +49,23 @@ template's file extension, so a new template language is one class plus `registr
 and the rest of the tool do not change. The built-in `PgtTemplateEngine` lives in `com.goldparser.template.pgt`.
 
 PGT behaviour worth knowing (details in the Javadoc of `IdentifierGenerator`, `ScopeFactory`, `PgtRenderer`):
-* Variables are matched ignoring case and hyphens (`%CharSetIndex%` = `%Char-Set-Index%`); `.XML` and `.Padded` work on any
-  variable; text that only looks like a variable (`printf("%s")`) is left untouched.
+* Variables are matched ignoring case and hyphens (`%CharSetIndex%` = `%Char-Set-Index%`); `.XML` works on any variable.
+* Percent signs are read as GOLD Builder reads them: a `%` starts a name that runs to the next `%`, or to the end of the line
+  *including its line break*; `%%` (any blank name) is a literal `%`; a name that is not a variable writes nothing;
+  `%Col:n%` pads the line with spaces up to column `n`. So a template meaning `printf("%s")` must say `printf("%%s")`. (The
+  Kessels C sample has ten unescaped lines like this; GOLD garbles them too, and so does this engine.)
 * `##PRODUCTIONS`/`##PROPERTIES`/`##GROUP-TABLE` (the newer spellings) are supported alongside `##RULES`/`##PARAMETERS`.
-* A setting such as `##DELIMITER` inside a block applies to that whole block; at the top level it applies from there on.
+* Settings are global and sequential, as in GOLD: `##DELIMITER` (or any setting) applies from its line and stays in effect after
+  its block ends. Constant names (`%ID%`) and padding widths are fixed when a loop starts; `%Delimiter%` and the variables built
+  with it (`%Symbol-List%`, `%Nesting-List%`, `%Chars.List%`, `%Chars.Range-List%`) are read when used, so a `##DELIMITER` line
+  at the top of a loop body applies to every item.
+* Padding follows GOLD: `%ID.Padded%` pads on the right to the longest name of the loop; `%Value.Padded%` pads the number on
+  the left to the width of the largest *symbol* index (for rules too); `%Group.Padded%` likewise. GOLD defines `.Padded` for
+  nothing else, so other `.Padded` variables are empty.
+* `%Output-File%`, `%Output-File-Base%`, `%Output-File-Path%` and `%Output-Path%` work everywhere in a template.
+* Lists join with the delimiter exactly (no added space); a run of two or more characters in `%Chars.Range-List%` is written
+  `first<range chars>last`. Rules have `%Name%` (`<Head>`) and `%Symbol-List%`; groups have `%Nesting-List%`; inside
+  `##NESTED-GROUPS`, `%Nested-Index%` is the position in the list and `%Nested-Name%` the nested group's name.
 * Identifiers follow GOLD Builder's own algorithm (`ProgramTemplate.cs`, `BuilderUtility.cs`), see `IdentifierGenerator`:
   a symbol is `prefix + separator + name`; in the name spaces vanish and punctuation is spelled out (`+` is `Plus`,
   `(` is `LParen`, `<=` is `LtEq`, `Block-Start` is `BlockMinusStart`); a rule is its head plus the *content* terminals of its
@@ -60,7 +73,7 @@ PGT behaviour worth knowing (details in the Javadoc of `IdentifierGenerator`, `S
   gets `2`, `3`, ... appended with no separator.
 * `##ID-CASE` is applied to the finished identifier, so there are no word boundaries: `Uppercase` gives `ADDEXP`, `Propercase`
   (or `PascalCase`) gives `Addexp`, `CamelCase` and `Lowercase` both give `addexp`, and the default, `AsIs` (also `None`),
-  keeps `AddExp`.
+  keeps `AddExp`. Any other word also means as is, as in GOLD.
 * Tag lines start with `##` in the first column (an indented `##` is text). A value is trimmed, and if it is wrapped in single
   quotes they are removed and it is trimmed again; there is no escape for a quote. Where GOLD would misread a line (a setting
   without a value opens a block, a wrong `##END-` closes whatever is open) this engine reports the line instead.
@@ -109,8 +122,10 @@ bin/gold-parser-generator skeleton calc.cgt Java_-_Constants_Only.java.peb
 `pgt2pebble` turns `##SYMBOLS` blocks into `{% for %}` loops, `%Variables%` into `{{ ... }}`, and the `##ID-*` and
 `##DELIMITER` settings into filters and `loop.last` expressions. All 15 sample templates convert to Pebble templates whose
 output equals the PGT engine's output for the calc, group and Simple sample grammars (including duplicate rule names);
-the test suite checks this. One difference is reported as a warning: `.Padded` values are written without padding, because
-Pebble cannot measure the longest value in a loop.
+the test suite checks this. One difference is reported as a warning: `%ID.Padded%` is written without padding, because Pebble cannot measure the longest
+name in a loop (`%Value.Padded%` and `%Group.Padded%` are converted exactly). `%Col:n%` becomes the Pebble function `col(n)`.
+A setting changed in the middle of a loop body takes effect at its line in the converted template on every pass, where GOLD shows
+it from the second pass on; a directive before the text, the usual way, behaves identically.
 
 ## Pipeline
 
@@ -178,7 +193,4 @@ attributes, `Type`/`Source` terminal attributes, nullable rules (`<>`), `!` and 
   * character sets of Unicode planes other than 0 load as empty, because the model is limited to the BMP;
   * a group without a container or end symbol (only possible after loading a CGT file) cannot be written;
   * `dumpegt` also prints the properties stored in the file, such as `Generated By`, which the model has no field for.
-* The EGT writer's output was checked against the reference loader (`EgtGrammar.java`) for all sample grammars. No
-  EGT file produced by GOLD Builder itself was available, so reading such files is tested with a hand-built file that
-  follows the reference layout.
 * Characters are UTF-16 code units (BMP), as in GOLD's engines. No DFA minimisation and no error recovery.

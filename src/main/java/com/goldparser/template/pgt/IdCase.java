@@ -23,19 +23,14 @@ enum IdCase {
 
     /**
      * Reads the value of {@code ##ID-CASE}: {@code UPPERCASE}, {@code LOWERCASE}, {@code PROPERCASE},
-     * {@code PASCALCASE}, {@code CAMELCASE}, {@code ASIS} or {@code NONE}, in any letter case; an empty value means
-     * {@link #AS_IS}. (GOLD itself treats any unknown word as "as is"; this reader reports it, to catch typos.)
+     * {@code PASCALCASE}, {@code CAMELCASE}, in any letter case. Anything else, an empty value, {@code ASIS} and
+     * {@code NONE} included, means {@link #AS_IS}, as in GOLD Builder.
      *
      * @param text template value
      * @return the matching case
-     * @throws IllegalArgumentException if the text names no case
      */
     static IdCase parse(String text) {
         switch (text.strip().toUpperCase(Locale.ROOT)) {
-            case "":
-            case "ASIS":
-            case "NONE":
-                return AS_IS;
             case "UPPERCASE":
                 return UPPER;
             case "LOWERCASE":
@@ -46,8 +41,7 @@ enum IdCase {
             case "CAMELCASE":
                 return CAMEL;
             default:
-                throw new IllegalArgumentException("##ID-CASE must be Uppercase, Lowercase, Propercase, PascalCase, "
-                        + "CamelCase or AsIs, not '" + text + "'");
+                return AS_IS;
         }
     }
 
