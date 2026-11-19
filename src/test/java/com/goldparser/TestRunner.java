@@ -22,6 +22,12 @@ import com.goldparser.io.CgtSerializationStrategy;
 import com.goldparser.io.EgtSerializationStrategy;
 import com.goldparser.io.JsonSerializationStrategy;
 import com.goldparser.io.SerializationRegistry;
+import com.goldparser.generator.DfaMinimizer;
+import com.goldparser.generator.DfaTables;
+import com.goldparser.generator.MinimizingDfaTableBuilder;
+import com.goldparser.generator.SubsetConstructionDfaBuilder;
+import com.goldparser.grammar.RegexNode;
+import com.goldparser.model.DfaState;
 import com.goldparser.model.CharSet;
 import com.goldparser.model.CompiledGrammar;
 import com.goldparser.template.GeneratedFile;
@@ -1267,6 +1273,181 @@ public final class TestRunner {
             }
         });
 
+        System.out.println("DFA minimization");
+        java.util.function.BiFunction<List<CharSet>, List<DfaState>, DfaTables> dfa = (sets, states) -> new DfaTables(sets, states, 0);
+        test("states that behave the same are merged, even when their edges are split differently", () -> {
+            // 0 --c--> A, 0 --d--> B;  A: a->X, b->Y;  B: {a,b}->X;  X and Y both accept symbol 1
+            DfaTables in = dfa.apply(List.of(CharSet.of("a"), CharSet.of("b"), CharSet.of("ab"), CharSet.of("c"), CharSet.of("d")), List.of(
+                    DfaState.builder().edge(3, 1).edge(4, 2).build(),
+                    DfaState.builder().edge(0, 3).edge(1, 4).build(),
+                    DfaState.builder().edge(2, 3).build(),
+                    DfaState.builder().accept(1).build(),
+                    DfaState.builder().accept(1).build()));
+            DfaTables out = new DfaMinimizer().minimize(in);
+            eq(3, out.states().size());
+            eq(1, out.states().get(0).edges().size());                       // c and d now lead to the same state
+            eq(CharSet.of("cd"), out.charSets().get(out.states().get(0).edges().get(0).charSetIndex()));
+            eq(CharSet.of("ab"), out.charSets().get(out.states().get(1).edges().get(0).charSetIndex()));
+            eq(2, out.charSets().size());
+            eq(1, out.states().get(2).acceptSymbol());
+        });
+        test("states accepting different symbols are never merged", () -> {
+            DfaTables in = dfa.apply(List.of(CharSet.of("a"), CharSet.of("b")), List.of(
+                    DfaState.builder().edge(0, 1).edge(1, 2).build(),
+                    DfaState.builder().accept(5).build(),
+                    DfaState.builder().accept(6).build()));
+            eq(3, new DfaMinimizer().minimize(in).states().size());
+        });
+        test("a state with no way out is not merged with a missing transition (errors stay where they were)", () -> {
+            // 0 --x--> P, 0 --y--> R;  P --a--> T;  R and T have no edges and accept nothing.
+            // P must stay distinct from R: reading 'x' then 'a' gets further than reading 'y' then 'a'.
+            DfaTables in = dfa.apply(List.of(CharSet.of("x"), CharSet.of("y"), CharSet.of("a")), List.of(
+                    DfaState.builder().edge(0, 1).edge(1, 2).build(),
+                    DfaState.builder().edge(2, 3).build(),
+                    DfaState.builder().build(),
+                    DfaState.builder().build()));
+            DfaTables out = new DfaMinimizer().minimize(in);
+            eq(3, out.states().size());                                        // R and T merged, P kept
+            eq(1, out.states().get(1).edges().size());
+        });
+        test("unreachable states disappear and the initial state becomes 0", () -> {
+            DfaTables in = new DfaTables(List.of(CharSet.of("a")), List.of(
+                    DfaState.builder().accept(9).build(),                      // unreachable
+                    DfaState.builder().edge(0, 2).build(),                     // the initial state
+                    DfaState.builder().accept(1).build()), 1);
+            DfaTables out = new DfaMinimizer().minimize(in);
+            eq(2, out.states().size());
+            eq(0, out.initialState());
+            eq(1, out.states().get(1).acceptSymbol());
+            eq(-1, out.states().get(0).acceptSymbol());
+        });
+        test("minimizing twice changes nothing", () -> {
+            DfaTables once = new DfaMinimizer().minimize(new SubsetConstructionDfaBuilder().build(
+                    List.of(new com.goldparser.generator.LexicalPattern(2, "n", RegexNode.plus(RegexNode.set(CharSet.range('0', '9')))),
+                            new com.goldparser.generator.LexicalPattern(3, "w", RegexNode.plus(RegexNode.set(CharSet.of(" "))))),
+                    false, GenerationListener.silent()));
+            eq(once, new DfaMinimizer().minimize(once));
+        });
+
+        java.util.function.BiFunction<Path, Boolean, CompiledGrammar> compileSample = (file, minimize) ->
+                GrammarCompiler.builder().conflictStrategy(new ShiftOverReduceStrategy())
+                        .dfaBuilder(minimize ? new MinimizingDfaTableBuilder(new SubsetConstructionDfaBuilder()) : new SubsetConstructionDfaBuilder())
+                        .build().compile(new MetaLanguageParser().parse(file));
+        test("every sample grammar: the minimized DFA is exactly equivalent, minimal, and lexes the same", () -> {
+            java.util.Random random = new java.util.Random(42);
+            String alphabet = " \n\t\r(){}[]<>+-*/=;,.:'\"_#$%&|^~!?@\\0123456789abcxyzABCXYZ/*\u00e9";
+            int checked = 0;
+            try (Stream<Path> files = Files.list(Path.of("samples"))) {
+                for (Path f : files.filter(p -> p.toString().endsWith(".grm")).sorted().toList()) {
+                    CompiledGrammar full = compileSample.apply(f, false);
+                    CompiledGrammar min = compileSample.apply(f, true);
+                    eq(null, DfaCheck.difference(full, min));                               // same accepts, same failures
+                    check(min.dfaStates().size() <= full.dfaStates().size(), f + ": not larger");
+                    if (full.dfaStates().size() <= 200) {
+                        eq(DfaCheck.classes(full), min.dfaStates().size());                 // as small as an independent algorithm gets
+                    }
+                    for (int k = 0; k < 150; k++) {
+                        StringBuilder in = new StringBuilder();
+                        for (int j = 1 + random.nextInt(40); j > 0; j--) {
+                            in.append(alphabet.charAt(random.nextInt(alphabet.length())));
+                        }
+                        eq(DfaCheck.tokens(full, in.toString()), DfaCheck.tokens(min, in.toString()));
+                    }
+                    checked++;
+                }
+            }
+            check(checked >= 11, "all samples were checked: " + checked);
+        });
+        test("the decorator reports the size before and after", () -> {
+            List<String> stages = new ArrayList<>();
+            GrammarCompiler.builder().conflictStrategy(new ShiftOverReduceStrategy())
+                    .dfaBuilder(new MinimizingDfaTableBuilder(new SubsetConstructionDfaBuilder()))
+                    .listener(new GenerationListener() {
+                        @Override public void stageCompleted(String stage, String summary) { stages.add(stage + ": " + summary); }
+                    }).build().compile(new MetaLanguageParser().parse(Path.of("samples/json.grm")));
+            check(stages.stream().anyMatch(s -> s.startsWith("DFA minimization: 43 -> 36 states")), stages.toString());
+        });
+
+        System.out.println("compile --minimize");
+        java.util.function.Function<String, Integer> dfaStates = output -> {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+) DFA states").matcher(output);
+            check(m.find(), output);
+            return Integer.parseInt(m.group(1));
+        };
+        test("--minimize shrinks the table, reports it, and is off by default", () -> {
+            Path dir = Files.createTempDirectory("min");
+            Cli plain = cli.apply(new String[] {"compile", "samples/json.grm", "-o", dir.resolve("plain.cgt").toString()});
+            Cli minimized = cli.apply(new String[] {"compile", "samples/json.grm", "-o", dir.resolve("min.cgt").toString(), "--minimize"});
+            eq(0, plain.code());
+            eq(0, minimized.code());
+            check(!plain.out().contains("DFA minimization"), "nothing reported without the flag: " + plain.out());
+            check(minimized.out().contains("DFA minimization: 43 -> 36 states"), minimized.out());
+            eq(43, dfaStates.apply(plain.out()));
+            eq(36, dfaStates.apply(minimized.out().lines().filter(l -> l.startsWith("Wrote")).findFirst().orElse("")));
+            check(Files.size(dir.resolve("min.cgt")) < Files.size(dir.resolve("plain.cgt")), "smaller file");
+            // the same language
+            CgtSerializationStrategy cgt = new CgtSerializationStrategy();
+            CompiledGrammar a = cgt.fromBytes(Files.readAllBytes(dir.resolve("plain.cgt")));
+            CompiledGrammar b = cgt.fromBytes(Files.readAllBytes(dir.resolve("min.cgt")));
+            eq(null, DfaCheck.difference(a, b));
+            String json = "{\"a\": [1, -2.5e3, true, null], \"b\": {\"c\": \"d\"}}";
+            eq(new LalrParser(a).parse(json).orElseThrow().accept(new SourceTextVisitor()), new LalrParser(b).parse(json).orElseThrow().accept(new SourceTextVisitor()));
+            check(!new LalrParser(b).parse("{\"a\" 1}").isAccepted(), "still rejects");
+        });
+        test("--minimize works with every format and together with --verbose and --conflicts", () -> {
+            Path dir = Files.createTempDirectory("min");
+            for (String ext : List.of("egt", "json")) {
+                Cli r = cli.apply(new String[] {"compile", "samples/json.grm", "-o", dir.resolve("m." + ext).toString(), "--minimize"});
+                eq(0, r.code());
+            }
+            eq(DfaCheck.difference(new EgtSerializationStrategy().fromBytes(Files.readAllBytes(dir.resolve("m.egt"))),
+                    new JsonSerializationStrategy().fromBytes(Files.readAllBytes(dir.resolve("m.json")))), null);
+            Cli verbose = cli.apply(new String[] {"compile", "samples/Simple.grm", "--conflicts", "shift", "--minimize", "-v", "-o", dir.resolve("s.cgt").toString()});
+            eq(0, verbose.code());
+            check(verbose.out().contains("Lexer DFA: 58 states") && verbose.out().contains("DFA minimization: 62 -> 58 states"), verbose.out());
+        });
+        test("compile --help describes --minimize", () -> {
+            String help = cli.apply(new String[] {"compile", "--help"}).out();
+            check(help.contains("--minimize") && help.contains("Merge lexer DFA states that cannot be told apart. The lexer behaves exactly")
+                    && help.contains("the same (including where it reports errors) with a smaller table."), help);
+        });
+
+        System.out.println("Line comments with an explicit Whitespace terminal");
+        String commentGrammar = "\"Start Symbol\" = <S>\nId = {Letter}+\nWhitespace = {Whitespace}+\nComment Start = '/*'\nComment End = '*/'\nComment Line = '//'\n<S> ::= <S> Id | Id\n";
+        test("a line comment ends at the line break even when Whitespace is written to include it", () -> {
+            List<String> warnings = new ArrayList<>();
+            CompiledGrammar g = GrammarCompiler.builder().listener(new GenerationListener() {
+                @Override public void warning(String m) { warnings.add(m); }
+            }).build().compile(new MetaLanguageParser().parse(commentGrammar));
+            eq(List.of(), warnings);                                              // no NewLine/Whitespace ambiguity
+            LalrParser p = new LalrParser(g);
+            for (String input : List.of("x // c\ny", "x // c\n   y", "x // c\r\ny", "x // c\r\n\t y", "x /* b */ // c\n y")) {
+                eq("x y", p.parse(input).orElseThrow().accept(new SourceTextVisitor()));
+            }
+            eq("x y z", p.parse("x // one\n  y // two\n\n z // end").orElseThrow().accept(new SourceTextVisitor()));
+            eq("x", p.parse("x // only a comment").orElseThrow().accept(new SourceTextVisitor()));
+        });
+        test("without a line group, Whitespace is left as written; the fix also holds when minimized", () -> {
+            CompiledGrammar plainWs = compile("Id = {Letter}+\nWhitespace = {Whitespace}+\n<S> ::= <S> Id | Id\n");
+            eq("a b", new LalrParser(plainWs).parse("a\n\n  b").orElseThrow().accept(new SourceTextVisitor()));
+            CompiledGrammar g = GrammarCompiler.builder().dfaBuilder(new MinimizingDfaTableBuilder(new SubsetConstructionDfaBuilder()))
+                    .build().compile(new MetaLanguageParser().parse(commentGrammar));
+            eq("x y", new LalrParser(g).parse("x // c\n   y").orElseThrow().accept(new SourceTextVisitor()));
+        });
+        test("the dlex sample lexes comments correctly", () -> {
+            CompiledGrammar g = compileSample.apply(Path.of("samples/dlex.grm"), true);
+            eq(List.of("Identifier", "Identifier"), DfaCheck.names(g, "x // c\n   y"));
+            eq(List.of("Identifier", "Identifier", "Identifier"), DfaCheck.names(g, "x /* c */ y // end\r\n z"));
+        });
+        test("RegexNode: alphabet and without", () -> {
+            RegexNode digitsAndSpace = RegexNode.alt(RegexNode.plus(RegexNode.set(CharSet.range('0', '9'))), RegexNode.literal(" \n"));
+            eq(CharSet.range('0', '9').union(CharSet.of(" \n")), digitsAndSpace.alphabet());
+            RegexNode cleaned = digitsAndSpace.without(CharSet.of("\n5"));
+            eq(CharSet.range('0', '9').minus(CharSet.of("5")).union(CharSet.of(" ")), cleaned.alphabet());
+            check(!cleaned.alphabet().contains('\n'), "the literal lost its newline");
+            eq(RegexNode.literal("ab"), RegexNode.literal("ab").without(CharSet.of("z")));
+        });
+
         System.out.println("Sample grammars (compile with shift-over-reduce, then CGT round trip)");
         Path samples = Path.of("samples");
         if (Files.isDirectory(samples)) {
@@ -1289,5 +1470,135 @@ public final class TestRunner {
         System.out.println(passed + " passed, " + failures.size() + " failed");
         failures.forEach(f -> System.out.println("  - " + f));
         System.exit(failures.isEmpty() ? 0 : 1);
+    }
+
+    /** Independent checks of lexer DFAs: exact equivalence, a pairwise minimality oracle, and tokenization. */
+    private static final class DfaCheck {
+        private DfaCheck() { }
+
+        static Integer next(CompiledGrammar g, int state, int ch) {
+            for (com.goldparser.model.DfaEdge e : g.dfaState(state).edges()) {
+                if (g.charSet(e.charSetIndex()).contains(ch)) {
+                    return e.target();
+                }
+            }
+            return null;
+        }
+
+        static java.util.TreeSet<Integer> points(CompiledGrammar g, int state) {
+            java.util.TreeSet<Integer> p = new java.util.TreeSet<>();
+            p.add(0);
+            for (com.goldparser.model.DfaEdge e : g.dfaState(state).edges()) {
+                for (CharSet.Range r : g.charSet(e.charSetIndex()).ranges()) {
+                    p.add(r.lo());
+                    if (r.hi() < CharSet.MAX_CHAR) {
+                        p.add(r.hi() + 1);
+                    }
+                }
+            }
+            return p;
+        }
+
+        /** @return {@code null} if both DFAs accept the same symbol everywhere and have a transition exactly where the other has */
+        static String difference(CompiledGrammar a, CompiledGrammar b) {
+            java.util.Deque<int[]> queue = new java.util.ArrayDeque<>();
+            java.util.Set<Long> seen = new java.util.HashSet<>();
+            queue.add(new int[] {a.initialDfaState(), b.initialDfaState()});
+            seen.add(((long) a.initialDfaState() << 32) | b.initialDfaState());
+            while (!queue.isEmpty()) {
+                int[] pair = queue.poll();
+                if (a.dfaState(pair[0]).acceptSymbol() != b.dfaState(pair[1]).acceptSymbol()) {
+                    return "accepted symbols differ at " + java.util.Arrays.toString(pair);
+                }
+                java.util.TreeSet<Integer> chars = points(a, pair[0]);
+                chars.addAll(points(b, pair[1]));
+                for (int ch : chars) {
+                    Integer x = next(a, pair[0], ch);
+                    Integer y = next(b, pair[1], ch);
+                    if ((x == null) != (y == null)) {
+                        return "a transition exists on only one side for character " + ch + " at " + java.util.Arrays.toString(pair);
+                    }
+                    if (x != null && seen.add(((long) x << 32) | y)) {
+                        queue.add(new int[] {x, y});
+                    }
+                }
+            }
+            return null;
+        }
+
+        /** Number of classes of indistinguishable states, by the table-filling algorithm (a different method than the minimizer's). */
+        static int classes(CompiledGrammar g) {
+            int n = g.dfaStates().size();
+            java.util.TreeSet<Integer> all = new java.util.TreeSet<>();
+            all.add(0);
+            for (int s = 0; s < n; s++) {
+                all.addAll(points(g, s));
+            }
+            int[] chars = all.stream().mapToInt(Integer::intValue).toArray();
+            int[][] delta = new int[n][chars.length];
+            for (int s = 0; s < n; s++) {
+                for (int c = 0; c < chars.length; c++) {
+                    Integer t = next(g, s, chars[c]);
+                    delta[s][c] = t == null ? -1 : t;
+                }
+            }
+            boolean[][] distinct = new boolean[n][n];
+            for (int i = 0; i < n; i++) {
+                for (int j = 0; j < i; j++) {
+                    distinct[i][j] = g.dfaState(i).acceptSymbol() != g.dfaState(j).acceptSymbol();
+                }
+            }
+            boolean changed = true;
+            while (changed) {
+                changed = false;
+                for (int i = 0; i < n; i++) {
+                    for (int j = 0; j < i; j++) {
+                        if (distinct[i][j]) {
+                            continue;
+                        }
+                        for (int c = 0; c < chars.length; c++) {
+                            int x = delta[i][c];
+                            int y = delta[j][c];
+                            if ((x < 0) != (y < 0) || (x >= 0 && x != y && distinct[Math.max(x, y)][Math.min(x, y)])) {
+                                distinct[i][j] = true;
+                                changed = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            int classes = 0;
+            for (int i = 0; i < n; i++) {
+                boolean first = true;
+                for (int j = 0; j < i && first; j++) {
+                    first = distinct[i][j];
+                }
+                classes += first ? 1 : 0;
+            }
+            return classes;
+        }
+
+        static String tokens(CompiledGrammar g, String input) {
+            com.goldparser.engine.DfaLexer lexer = new com.goldparser.engine.DfaLexer(g, input, new com.goldparser.engine.DefaultTokenFactory());
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 5000; i++) {
+                com.goldparser.engine.Token t = lexer.nextToken();
+                sb.append(t.symbol().index()).append(':').append(t.text()).append('@').append(t.position()).append(' ');
+                if (t.symbol().kind() == com.goldparser.model.SymbolKind.END_OF_FILE) {
+                    break;
+                }
+            }
+            return sb.toString();
+        }
+
+        static List<String> names(CompiledGrammar g, String input) {
+            com.goldparser.engine.DfaLexer lexer = new com.goldparser.engine.DfaLexer(g, input, new com.goldparser.engine.DefaultTokenFactory());
+            List<String> names = new ArrayList<>();
+            for (com.goldparser.engine.Token t = lexer.nextToken(); t.symbol().kind() != com.goldparser.model.SymbolKind.END_OF_FILE; t = lexer.nextToken()) {
+                names.add(t.symbol().name());
+            }
+            return names;
+        }
     }
 }

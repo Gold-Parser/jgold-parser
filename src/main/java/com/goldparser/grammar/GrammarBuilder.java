@@ -332,7 +332,17 @@ public final class GrammarBuilder {
                     null, false);
             t.put("NewLine", newline);
         }
-        boolean hasWhitespace = t.values().stream().anyMatch(s -> s.name.equalsIgnoreCase("Whitespace"));
+        TermSpec explicitWhitespace = t.values().stream().filter(s -> s.name.equalsIgnoreCase("Whitespace"))
+                .findFirst().orElse(null);
+        if (hasLineGroup && explicitWhitespace != null && explicitWhitespace.regex != null) {
+            // A line group ends at the NewLine terminal, so a Whitespace the template author wrote, say
+            // {Whitespace}+, must not also swallow line breaks: it would win the tie (and, followed by an indent,
+            // the longest match) and the comment would never end. GOLD adjusts the definition the same way.
+            t.put(explicitWhitespace.name, new TermSpec(explicitWhitespace.name,
+                    explicitWhitespace.regex.without(newline.regex.alphabet()), explicitWhitespace.kind,
+                    explicitWhitespace.virtual));
+        }
+        boolean hasWhitespace = explicitWhitespace != null;
         if (autoWhitespace && !hasWhitespace) {
             CharSet ws = PredefinedCharSets.find("Whitespace").orElseThrow();
             if (newline != null) {

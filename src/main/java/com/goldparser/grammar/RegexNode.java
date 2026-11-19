@@ -47,6 +47,70 @@ public sealed interface RegexNode {
         return this instanceof Sequence s && s.parts().stream().allMatch(RegexNode::isLiteral);
     }
 
+    /**
+     * @return every character this expression can match, as one set (the union of its literals and character sets)
+     */
+    default CharSet alphabet() {
+        if (this instanceof Literal) {
+            return CharSet.of(((Literal) this).text());
+        }
+        if (this instanceof Chars) {
+            return ((Chars) this).set();
+        }
+        CharSet all = CharSet.empty();
+        if (this instanceof Sequence) {
+            for (RegexNode part : ((Sequence) this).parts()) {
+                all = all.union(part.alphabet());
+            }
+        } else if (this instanceof Alternation) {
+            for (RegexNode option : ((Alternation) this).options()) {
+                all = all.union(option.alphabet());
+            }
+        } else if (this instanceof ZeroOrMore) {
+            all = ((ZeroOrMore) this).inner().alphabet();
+        } else if (this instanceof OneOrMore) {
+            all = ((OneOrMore) this).inner().alphabet();
+        } else {
+            all = ((ZeroOrOne) this).inner().alphabet();
+        }
+        return all;
+    }
+
+    /**
+     * @param removed characters this expression must no longer match
+     * @return an expression that matches what this one matches, except that {@code removed} characters are no longer
+     *         accepted anywhere in it
+     */
+    default RegexNode without(CharSet removed) {
+        if (this instanceof Literal) {
+            String text = ((Literal) this).text();
+            if (text.chars().noneMatch(removed::contains)) {
+                return this;
+            }
+            List<RegexNode> parts = new java.util.ArrayList<>();
+            for (char c : text.toCharArray()) {
+                parts.add(new Chars(CharSet.ofChar(c).minus(removed)));
+            }
+            return new Sequence(parts);
+        }
+        if (this instanceof Chars) {
+            return new Chars(((Chars) this).set().minus(removed));
+        }
+        if (this instanceof Sequence) {
+            return new Sequence(((Sequence) this).parts().stream().map(p -> p.without(removed)).toList());
+        }
+        if (this instanceof Alternation) {
+            return new Alternation(((Alternation) this).options().stream().map(p -> p.without(removed)).toList());
+        }
+        if (this instanceof ZeroOrMore) {
+            return new ZeroOrMore(((ZeroOrMore) this).inner().without(removed));
+        }
+        if (this instanceof OneOrMore) {
+            return new OneOrMore(((OneOrMore) this).inner().without(removed));
+        }
+        return new ZeroOrOne(((ZeroOrOne) this).inner().without(removed));
+    }
+
     // ----- fluent factories ---------------------------------------------------------------------
 
     /** @return a literal */

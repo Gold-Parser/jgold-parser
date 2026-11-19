@@ -2,9 +2,12 @@ package com.goldparser.cli;
 
 import com.goldparser.generator.ConflictResolutionStrategy;
 import com.goldparser.generator.GenerationListener;
+import com.goldparser.generator.DfaTableBuilder;
 import com.goldparser.generator.GrammarCompiler;
+import com.goldparser.generator.MinimizingDfaTableBuilder;
 import com.goldparser.generator.ShiftOverReduceStrategy;
 import com.goldparser.generator.StrictConflictStrategy;
+import com.goldparser.generator.SubsetConstructionDfaBuilder;
 import com.goldparser.grammar.MetaLanguageParser;
 import com.goldparser.io.SerializationRegistry;
 import com.goldparser.io.SerializationStrategy;
@@ -20,7 +23,7 @@ import java.util.Set;
 /** {@code compile}: GOLD {@code .grm} grammar to compiled tables ({@code .cgt}, {@code .egt} or {@code .json}). */
 public final class CompileCommand implements Command {
     private static final Set<String> VALUE_OPTIONS = Set.of("-o", "--output", "--conflicts", "--format");
-    private static final Set<String> FLAGS = Set.of("-v", "--verbose");
+    private static final Set<String> FLAGS = Set.of("-v", "--verbose", "--minimize");
     private static final String DEFAULT_FORMAT = "cgt";
 
     private final SerializationRegistry formats;
@@ -62,6 +65,8 @@ public final class CompileCommand implements Command {
                   --conflicts <policy>   How to settle LALR conflicts (default: strict)
                                            strict  every conflict is an error, as in GOLD
                                            shift   shift beats reduce; earlier production wins reduce/reduce
+                  --minimize             Merge lexer DFA states that cannot be told apart. The lexer behaves exactly
+                                         the same (including where it reports errors) with a smaller table.
                   -v, --verbose          Report each compilation stage
                   -h, --help             Show this help
 
@@ -79,7 +84,12 @@ public final class CompileCommand implements Command {
         ConflictResolutionStrategy strategy = strategy(parsed.value("--conflicts").orElse("strict"));
         boolean verbose = parsed.flag("-v", "--verbose");
 
+        DfaTableBuilder dfaBuilder = new SubsetConstructionDfaBuilder();
+        if (parsed.flag("--minimize")) {
+            dfaBuilder = new MinimizingDfaTableBuilder(dfaBuilder);
+        }
         CompiledGrammar grammar = GrammarCompiler.builder()
+                .dfaBuilder(dfaBuilder)
                 .conflictStrategy(strategy)
                 .listener(new ConsoleListener(out, err, verbose))
                 .build()
@@ -137,7 +147,7 @@ public final class CompileCommand implements Command {
 
         @Override
         public void stageCompleted(String stage, String summary) {
-            if (verbose) {
+            if (verbose || stage.equals(MinimizingDfaTableBuilder.STAGE)) {   // the result of --minimize is always shown
                 out.println(stage + ": " + summary);
             }
         }
