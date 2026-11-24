@@ -16,7 +16,7 @@ This documentation contains information on the EGT file format and contents.
 
 ## Introduction
 
-First, it is important to differentiate between the file's *format* and the file's *content*. When a document is saved to a file (for instance, a Microsoft Word file) it can be later retrieved and the work continued. This is possible since the application knows how information is stored and can, therefore, read its contents reliably. On the other hand, the actual *content* of the document can differ greatly from one file to the next (i.e. a report on Sacramento to an essay on parsing techniques).
+First, it is important to differentiate between the file's format and the file's content. When a document is saved to a file (for instance, a Microsoft Word file) it can be later retrieved and the work continued. This is possible since the application knows how information is stored and can, therefore, read its contents reliably. On the other hand, the actual content of the document can differ greatly from one file to the next (i.e. a report on Sacramento to an essay on parsing techniques).
 
 This section describes the file format used. This documentation also contains a description of the Compiled Grammar Table file's `content`.
 
@@ -87,7 +87,7 @@ A string entry starts with a byte containing the value 83, which is the ASCII va
 
 ## Introduction
 
-First, it is important to differentiate between the file's *format* and the file's *content*. When a document is saved to a file (for instance, a Microsoft Word file) it can be later retrieved and the work continued. This is possible since the application knows how information is stored and can, therefore, read its contents reliably. On the other hand, the actual *content* of the document can differ greatly from one file to the next (i.e. a report on Sacramento to an essay on parsing techniques).
+First, it is important to differentiate between the file's format and the file's content. When a document is saved to a file (for instance, a Microsoft Word file) it can be later retrieved and the work continued. This is possible since the application knows how information is stored and can, therefore, read its contents reliably. On the other hand, the actual content of the document can differ greatly from one file to the next (i.e. a report on Sacramento to an essay on parsing techniques).
 
 This section describes the contents of the Compiled Grammar Table file. This documentation also contains a description of the file's `format`.
 
@@ -250,7 +250,7 @@ Each record describing a rule in the Rule Table is preceded by a byte field cont
 | Index                  | Integer | This parameter holds the index of the rule in the Rule Table. The resulting rule should be stored at this Index.                                                                                                                |
 | Nonterminal            | Integer | Each rule derives a single nonterminal symbol. This field contains the index of the symbol in the `Symbol Table`                                                                                                                |
 | Reserved               | Empty   | This field is reserved for future use.                                                                                                                                                                                          |
-| Symbol ***0* ... *n*** | Integer | The remaining entries in the record will contain a series of indexes to symbols in the Symbol Table. These constitute the symbols, both terminals and nonterminals, that define the rule. There can be 0 or more total symbols. |
+| Symbol 0 ... n | Integer | The remaining entries in the record will contain a series of indexes to symbols in the Symbol Table. These constitute the symbols, both terminals and nonterminals, that define the rule. There can be 0 or more total symbols. |
 
 # Initial States Record
 
@@ -283,9 +283,9 @@ The record contains information about the state itself: where it is located in t
 | Accept State?     | Boolean | Each DFA state can accept one of the grammar's terminal symbols. If the state accepts a terminal symbol, the value will be set to True and the Accept Index parameter will contain the symbol's index. |
 | Accept Index      | Integer | If the state accepts a terminal symbol, this field will contain the symbol's index in the `Symbol Table`. Otherwise, the value in this field should be ignored.                     |
 | Reserved          | Empty   | This field is reserved for future use.                                                                                                                                                                 |
-| Edge 1 .. ***n*** |         | Described below.                                                                                                                                                                                       |
+| Edge 1 .. n |         | Described below.                                                                                                                                                                                       |
 
-### Edge 1 .. *n*
+### Edge 1 .. n
 
 | Value               | Type    | Description                                                                                                                                                                                                                                                             |
 |---------------------|---------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -311,7 +311,7 @@ A `LALR` State contains a series of actions that are performed based on the next
 | Reserved      | Empty   | This field is reserved for future use.                               |
 | Action 1 .. n |         | Described below.                                                     |
 
-### Action 1 .. *n*
+### Action 1 .. n
 
 | Value        | Type    | Description                                                                                                                                        |
 |--------------|---------|----------------------------------------------------------------------------------------------------------------------------------------------------|
