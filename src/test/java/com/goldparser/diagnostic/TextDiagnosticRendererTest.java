@@ -93,12 +93,17 @@ public final class TextDiagnosticRendererTest {
             check(new TextDiagnosticRenderer("f", "a\"bc\nde\"").render(d).contains("  |  ^^^\n"),
                     new TextDiagnosticRenderer("f", "a\"bc\nde\"").render(d));
         });
-        t.test("several errors are followed by a count line", () -> {
-            String out = new TextDiagnosticRenderer("f", "").render(List.of(Diagnostic.error("a"), Diagnostic.error("b")));
-            check(out.endsWith("error: aborting due to 2 previous errors\n"), out);
+        t.test("the output ends with the number of errors and warnings", () -> {
+            String out = new TextDiagnosticRenderer("f", "").render(
+                    List.of(Diagnostic.error("a"), Diagnostic.warning("w"), Diagnostic.error("b")));
+            eq("error: a\n\nwarning: w\n\nerror: b\n\n2 Error(s), 1 Warning(s)\n", out);
         });
-        t.test("a single error gets no count line", () -> {
-            eq("error: a\n", new TextDiagnosticRenderer("f", "").render(List.of(Diagnostic.error("a"))));
+        t.test("a single error is followed by its count line", () -> {
+            eq("error: a\n\n1 Error(s), 0 Warning(s)\n",
+                    new TextDiagnosticRenderer("f", "").render(List.of(Diagnostic.error("a"))));
+        });
+        t.test("no diagnostics render as nothing", () -> {
+            eq("", new TextDiagnosticRenderer("f", "").render(List.of()));
         });
         t.test("a real parse error renders with its expected terminals", () -> {
             var g = TestGrammars.compile(TestGrammars.CALC);

@@ -1,5 +1,6 @@
 package com.goldparser.grammar;
 
+import com.goldparser.engine.Position;
 import com.goldparser.model.AdvanceMode;
 import com.goldparser.model.CharSet;
 import com.goldparser.model.EndingMode;
@@ -268,14 +269,23 @@ public final class GrammarBuilder {
     /** Builder for the alternatives of one rule. */
     public final class RuleBuilder {
         private final String head;
+        private Position headStart;
+        private Position headEnd;
 
         private RuleBuilder(String head) {
             this.head = head;
         }
 
+        /** Records where the head is written in the grammar source (for error reports). */
+        public RuleBuilder at(Position start, Position end) {
+            this.headStart = start;
+            this.headEnd = end;
+            return this;
+        }
+
         /** Adds an alternative from symbol references. */
         public RuleBuilder alt(SymbolRef... body) {
-            productions.add(new ProductionDef(head, List.of(body)));
+            productions.add(new ProductionDef(head, List.of(body), headStart, headEnd));
             return this;
         }
 
@@ -285,19 +295,19 @@ public final class GrammarBuilder {
             for (String s : body) {
                 refs.add(SymbolRef.parse(s));
             }
-            productions.add(new ProductionDef(head, refs));
+            productions.add(new ProductionDef(head, refs, headStart, headEnd));
             return this;
         }
 
         /** Adds an alternative from a list of references. */
         public RuleBuilder alt(List<SymbolRef> body) {
-            productions.add(new ProductionDef(head, body));
+            productions.add(new ProductionDef(head, body, headStart, headEnd));
             return this;
         }
 
         /** Adds the empty (nullable) alternative. */
         public RuleBuilder empty() {
-            productions.add(new ProductionDef(head, List.of()));
+            productions.add(new ProductionDef(head, List.of(), headStart, headEnd));
             return this;
         }
 

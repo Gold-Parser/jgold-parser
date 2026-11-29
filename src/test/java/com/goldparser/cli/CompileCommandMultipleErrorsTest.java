@@ -32,20 +32,19 @@ public final class CompileCommandMultipleErrorsTest {
         });
         t.test("a closing line counts the errors", () -> {
             Path grm = CliRun.grammarFile("two.grm", TWO_ERRORS);
-            check(CliRun.run("compile", grm.toString()).err().endsWith("error: aborting due to 2 previous errors\n"),
-                    "count line");
+            check(CliRun.run("compile", grm.toString()).err().endsWith("\n2 Error(s), 0 Warning(s)\n"), "count line");
         });
         t.test("the exit code is 1", () -> {
             eq(1, CliRun.run("compile", CliRun.grammarFile("two.grm", TWO_ERRORS).toString()).code());
         });
-        t.test("a single error has no count line", () -> {
+        t.test("a single error is counted too", () -> {
             Path grm = CliRun.grammarFile("one.grm", "A = {Nope}\n<S> ::= 'a'\n");
-            check(!CliRun.run("compile", grm.toString()).err().contains("aborting"), "no count");
+            check(CliRun.run("compile", grm.toString()).err().endsWith("\n1 Error(s), 0 Warning(s)\n"), "count");
         });
         t.test("errors of different kinds in one file are all shown", () -> {
             Path grm = CliRun.grammarFile("mixed.grm", "A = 'abc\nB = {Nope}\n<S> ::= B ?\n");
             String err = CliRun.run("compile", grm.toString()).err();
-            eq(3, count(err, "error: ") - 1);
+            eq(3, count(err, "error: "));
         });
         return t.finish();
     }

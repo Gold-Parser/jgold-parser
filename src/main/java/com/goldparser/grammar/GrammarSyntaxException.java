@@ -17,8 +17,21 @@ public class GrammarSyntaxException extends RuntimeException {
      * @param message what is wrong
      * @param start   first offending character, or {@code null} if the location is unknown
      * @param end     position just after the offending text; {@code null} exactly when {@code start} is
+     * @param expected the tokens that would have been valid instead of the offending one (e.g. {@code =}); empty if
+     *                 the problem is not a "missing token" problem
+     * @param insertAt where a missing token would go (the end of the previous token) when the offending token is on a
+     *                 later line, otherwise {@code null}
      */
-    public record Problem(String message, Position start, Position end) {
+    public record Problem(String message, Position start, Position end, List<String> expected, Position insertAt) {
+        /** A problem that is not about a missing token. */
+        public Problem(String message, Position start, Position end) {
+            this(message, start, end, List.of(), null);
+        }
+
+        public Problem {
+            expected = List.copyOf(expected);
+        }
+
         /** @return the one-based line, or 0 if unknown */
         public int line() {
             return start == null ? 0 : start.line();

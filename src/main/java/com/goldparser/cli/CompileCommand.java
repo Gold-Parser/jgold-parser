@@ -13,6 +13,7 @@ import com.goldparser.generator.MinimizingDfaTableBuilder;
 import com.goldparser.generator.ShiftOverReduceStrategy;
 import com.goldparser.generator.StrictConflictStrategy;
 import com.goldparser.generator.SubsetConstructionDfaBuilder;
+import com.goldparser.grammar.GrammarDefinition;
 import com.goldparser.grammar.GrammarSyntaxException;
 import com.goldparser.grammar.MetaLanguageParser;
 import com.goldparser.io.SerializationRegistry;
@@ -108,15 +109,21 @@ public final class CompileCommand implements Command {
             dfaBuilder = new MinimizingDfaTableBuilder(dfaBuilder);
         }
         CompiledGrammar grammar;
+        MetaLanguageParser metaParser = new MetaLanguageParser();
         try {
+            GrammarDefinition definition = metaParser.parse(source);
+            warnings.addAll(0, ParseDiagnostics.warnings(metaParser.warnings()));
             grammar = GrammarCompiler.builder()
                     .dfaBuilder(dfaBuilder)
                     .conflictStrategy(strategy)
+                    .requireStartSymbol(true)
                     .listener(new ConsoleListener(out, warnings, verbose))
                     .build()
-                    .compile(new MetaLanguageParser().parse(source));
+                    .compile(definition);
         } catch (GrammarSyntaxException e) {
-            return fail(ParseDiagnostics.of(e), input, source, json, err);
+            List<Diagnostic> all = new ArrayList<>(ParseDiagnostics.warnings(metaParser.warnings()));
+            all.addAll(ParseDiagnostics.of(e));
+            return fail(all, input, source, json, err);
         } catch (GrammarCompilationException e) {
             List<Diagnostic> all = new ArrayList<>(warnings);
             all.addAll(ParseDiagnostics.of(e));
@@ -202,6 +209,11 @@ public final class CompileCommand implements Command {
         @Override
         public void warning(String message) {
             warnings.add(Diagnostic.warning(message));
+        }
+
+        @Override
+        public void warning(String message, com.goldparser.engine.Position start, com.goldparser.engine.Position end) {
+            warnings.add(start == null ? Diagnostic.warning(message) : Diagnostic.warning(message, start, end));
         }
 
         @Override

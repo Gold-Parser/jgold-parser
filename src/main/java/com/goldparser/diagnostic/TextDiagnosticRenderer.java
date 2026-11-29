@@ -33,16 +33,17 @@ public final class TextDiagnosticRenderer {
 
     /**
      * @param diagnostics what to render
-     * @return the rendered text, a blank line between diagnostics, plus a count line when there are several errors
+     * @return the rendered text, a blank line between diagnostics, plus a closing line such as {@code 2 Error(s), 1 Warning(s)}
      */
     public String render(List<Diagnostic> diagnostics) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < diagnostics.size(); i++) {
             sb.append(i > 0 ? "\n" : "").append(render(diagnostics.get(i)));
         }
-        long errors = diagnostics.stream().filter(d -> d.severity() == Severity.ERROR).count();
-        if (errors > 1) {
-            sb.append("\nerror: aborting due to ").append(errors).append(" previous errors\n");
+        if (!diagnostics.isEmpty()) {
+            long errors = diagnostics.stream().filter(d -> d.severity() == Severity.ERROR).count();
+            sb.append('\n').append(errors).append(" Error(s), ").append(diagnostics.size() - errors)
+                    .append(" Warning(s)\n");
         }
         return sb.toString();
     }

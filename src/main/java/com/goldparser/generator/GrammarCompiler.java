@@ -31,6 +31,7 @@ public final class GrammarCompiler {
     private final LalrTableBuilder lalrBuilder;
     private final ConflictResolutionStrategy strategy;
     private final GenerationListener listener;
+    private final boolean requireStartSymbol;
 
     /**
      * @param dfaBuilder  lexer table builder
@@ -40,6 +41,21 @@ public final class GrammarCompiler {
      */
     public GrammarCompiler(DfaTableBuilder dfaBuilder, LalrTableBuilder lalrBuilder,
                            ConflictResolutionStrategy strategy, GenerationListener listener) {
+        this(dfaBuilder, lalrBuilder, strategy, listener, false);
+    }
+
+    /**
+     * @param dfaBuilder         lexer table builder
+     * @param lalrBuilder        parser table builder
+     * @param strategy           conflict policy
+     * @param listener           observer of the compilation
+     * @param requireStartSymbol {@code true}: a grammar without a "Start Symbol" property is an error; otherwise the
+     *                           first rule's head is used, with a warning
+     */
+    public GrammarCompiler(DfaTableBuilder dfaBuilder, LalrTableBuilder lalrBuilder,
+                           ConflictResolutionStrategy strategy, GenerationListener listener,
+                           boolean requireStartSymbol) {
+        this.requireStartSymbol = requireStartSymbol;
         this.dfaBuilder = Objects.requireNonNull(dfaBuilder);
         this.lalrBuilder = Objects.requireNonNull(lalrBuilder);
         this.strategy = Objects.requireNonNull(strategy);
@@ -62,15 +78,20 @@ public final class GrammarCompiler {
         private LalrTableBuilder lalr = new LalrOneTableBuilder();
         private ConflictResolutionStrategy strategy = new StrictConflictStrategy();
         private GenerationListener listener = GenerationListener.silent();
+        private boolean requireStartSymbol;
 
         public Builder dfaBuilder(DfaTableBuilder v) { this.dfa = v; return this; }
         public Builder lalrBuilder(LalrTableBuilder v) { this.lalr = v; return this; }
         public Builder conflictStrategy(ConflictResolutionStrategy v) { this.strategy = v; return this; }
         public Builder listener(GenerationListener v) { this.listener = v; return this; }
 
+
+        /** Makes a missing "Start Symbol" property an error instead of defaulting to the first rule. */
+        public Builder requireStartSymbol(boolean v) { this.requireStartSymbol = v; return this; }
+
         /** @return the configured compiler */
         public GrammarCompiler build() {
-            return new GrammarCompiler(dfa, lalr, strategy, listener);
+            return new GrammarCompiler(dfa, lalr, strategy, listener, requireStartSymbol);
         }
     }
 
@@ -84,6 +105,7 @@ public final class GrammarCompiler {
     public CompiledGrammar compile(GrammarDefinition def) {
         listener.stageStarted("Symbol table");
         List<String> problems = new ArrayList<>();
+        List<GrammarCompilationException.Problem> located = new ArrayList<>();
         List<Symbol> symbols = new ArrayList<>();
         symbols.add(Symbol.create(0, "EOF", SymbolKind.END_OF_FILE));
         symbols.add(Symbol.create(1, "Error", SymbolKind.ERROR));
@@ -129,7 +151,8 @@ public final class GrammarCompiler {
                 } else {
                     Integer id = findIgnoreCase(nonTerminalIds, r.name());
                     if (id == null) {
-                        problems.add("Nonterminal <" + r.name() + "> is used in a rule but never defined");
+                        located.add(new GrammarCompilationException.Problem("Nonterminal '<" + r.name()
+                                + ">' is used in a rule but is never defined", r.start(), r.end()));
                     } else {
                         body.add(id);
                     }
@@ -142,9 +165,14 @@ public final class GrammarCompiler {
         if (def.startSymbol() == null || def.startSymbol().isBlank()) {
             if (nonTerminalIds.isEmpty()) {
                 problems.add("The grammar has no rules");
+            } else if (requireStartSymbol) {
+                ProductionDef first = def.productions().get(0);
+                located.add(new GrammarCompilationException.Problem("No start symbol specified", first.headStart(),
+                        first.headEnd()));
             } else {
                 String first = nonTerminalIds.keySet().iterator().next();
-                listener.warning("No \"Start Symbol\" property; using <" + first + ">");
+                listener.warning("No \"Start Symbol\" property; using <" + first + ">",
+                        def.productions().get(0).headStart(), def.productions().get(0).headEnd());
                 start = nonTerminalIds.get(first);
             }
         } else {
@@ -159,8 +187,10 @@ public final class GrammarCompiler {
         List<LexicalGroup> groups = new ArrayList<>();
         resolveGroups(def, terminalIds, problems, groups);
 
-        if (!problems.isEmpty()) {
-            throw new GrammarCompilationException(problems);
+        if (!problems.isEmpty() || !located.isEmpty()) {
+            List<GrammarCompilationException.Problem> all = new ArrayList<>(located);
+            problems.forEach(m -> all.add(new GrammarCompilationException.Problem(m, null, null)));
+            throw GrammarCompilationException.ofProblems(all);
         }
         listener.stageCompleted("Symbol table", symbols.size() + " symbols, " + productions.size() + " productions");
 

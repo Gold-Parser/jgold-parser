@@ -3,6 +3,8 @@ package com.goldparser.testing;
 import com.goldparser.cli.CompileCommandJsonDiagnosticsTest;
 import com.goldparser.cli.CompileCommandErrorReportTest;
 import com.goldparser.cli.CompileCommandMultipleErrorsTest;
+import com.goldparser.cli.CompileCommandSemanticErrorReportTest;
+import com.goldparser.cli.CompileCommandMissingTokenReportTest;
 import com.goldparser.diagnostic.DiagnosticModelTest;
 import com.goldparser.diagnostic.JsonDiagnosticRendererTest;
 import com.goldparser.diagnostic.ParseDiagnosticsTest;
@@ -32,6 +34,8 @@ public final class AllTests {
                 + GrammarMultipleErrorsTest.run()
                 + CompileCommandErrorReportTest.run()
                 + CompileCommandMultipleErrorsTest.run()
+                + CompileCommandSemanticErrorReportTest.run()
+                + CompileCommandMissingTokenReportTest.run()
                 + CompileCommandJsonDiagnosticsTest.run();
         System.out.println(failures == 0 ? "ALL FEATURE TESTS PASSED" : failures + " FEATURE TEST(S) FAILED");
         MiniTest.exit(failures);

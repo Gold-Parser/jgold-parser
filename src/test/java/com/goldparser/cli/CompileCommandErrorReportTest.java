@@ -23,7 +23,7 @@ public final class CompileCommandErrorReportTest {
                     + " --> " + grm + ":2:8\n"
                     + "  |\n"
                     + "2 | Name = {Nope}+\n"
-                    + "  |        ^^^^^^\n", r.err());
+                    + "  |        ^^^^^^\n\n1 Error(s), 0 Warning(s)\n", r.err());
         });
         t.test("nothing is printed to standard output for a failed compile", () -> {
             Path grm = CliRun.grammarFile("bad.grm", "Name = {Nope}\n<S> ::= Name\n");
@@ -35,10 +35,9 @@ public final class CompileCommandErrorReportTest {
             check(!Files.exists(grm.resolveSibling("bad.cgt")), "no cgt");
         });
         t.test("a grammar problem without a position is shown as a plain error line", () -> {
-            Path grm = CliRun.grammarFile("undef.grm", "\"Start Symbol\" = <S>\n<S> ::= <Missing>\n");
+            Path grm = CliRun.grammarFile("amb.grm", "\"Start Symbol\" = <E>\n<E> ::= <E> '+' <E> | n\n");
             CliRun r = CliRun.run("compile", grm.toString());
-            eq(1, r.code());
-            eq("error: Nonterminal <Missing> is used in a rule but never defined\n", r.err());
+            check(r.err().startsWith("error: Shift/reduce conflict") && !r.err().contains("-->"), r.err());
         });
         t.test("a conflict is reported as an error with its details indented", () -> {
             Path grm = CliRun.grammarFile("amb.grm", "\"Start Symbol\" = <E>\n<E> ::= <E> '+' <E> | n\n");
@@ -54,10 +53,11 @@ public final class CompileCommandErrorReportTest {
             eq("", r.err());
         });
         t.test("a warning is printed as 'warning:' and does not fail the compile", () -> {
-            Path grm = CliRun.grammarFile("nostart.grm", "<S> ::= 'a'\n");
+            Path grm = CliRun.grammarFile("warn.grm", "\"Strat Symbol\" = <S>\n\"Start Symbol\" = <S>\n<S> ::= 'a'\n");
             CliRun r = CliRun.run("compile", grm.toString());
             eq(0, r.code());
-            check(r.err().startsWith("warning: No \"Start Symbol\" property"), r.err());
+            check(r.err().startsWith("warning: Unrecognized parameter: 'Strat Symbol'"), r.err());
+            check(r.err().endsWith("0 Error(s), 1 Warning(s)\n"), r.err());
         });
         t.test("an unreadable grammar file is a plain error", () -> {
             CliRun r = CliRun.run("compile", "/nonexistent/none.grm");

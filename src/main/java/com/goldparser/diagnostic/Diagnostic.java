@@ -38,6 +38,11 @@ public record Diagnostic(Severity severity, String message, Position position, P
         return new Diagnostic(Severity.ERROR, message, position, end, expected, List.of());
     }
 
+    /** @return a warning about the span {@code position..end} */
+    public static Diagnostic warning(String message, Position position, Position end) {
+        return new Diagnostic(Severity.WARNING, message, position, end, List.of(), List.of());
+    }
+
     /** @return an error that has no location in the source text */
     public static Diagnostic error(String message) {
         return new Diagnostic(Severity.ERROR, message, null, null, List.of(), List.of());

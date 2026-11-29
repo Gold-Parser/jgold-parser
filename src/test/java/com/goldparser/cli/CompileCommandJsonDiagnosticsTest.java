@@ -42,12 +42,12 @@ public final class CompileCommandJsonDiagnosticsTest {
             check(err.contains("},{\"severity\""), err);
         });
         t.test("compile problems without a location have a null position", () -> {
-            Path grm = CliRun.grammarFile("undef.grm", "\"Start Symbol\" = <S>\n<S> ::= <Missing>\n");
+            Path grm = CliRun.grammarFile("amb.grm", "\"Start Symbol\" = <E>\n<E> ::= <E> '+' <E> | n\n");
             String err = CliRun.run("compile", grm.toString(), "--json-diagnostics").err();
             check(err.contains("\"position\":null"), err);
         });
         t.test("a warning is reported as JSON and the compile still succeeds", () -> {
-            Path grm = CliRun.grammarFile("nostart.grm", "<S> ::= 'a'\n");
+            Path grm = CliRun.grammarFile("warn.grm", "\"Strat Symbol\" = <S>\n\"Start Symbol\" = <S>\n<S> ::= 'a'\n");
             CliRun r = CliRun.run("compile", grm.toString(), "--json-diagnostics");
             eq(0, r.code());
             check(r.err().contains("\"severity\":\"warning\""), r.err());

@@ -75,17 +75,50 @@ public final class ParseDiagnostics {
     public static List<Diagnostic> of(GrammarSyntaxException e) {
         List<Diagnostic> out = new ArrayList<>();
         for (GrammarSyntaxException.Problem p : e.problems()) {
-            out.add(p.start() == null ? Diagnostic.error(p.message())
-                    : Diagnostic.error(p.message(), p.start(), p.end(), List.of()));
+            if (p.start() == null) {
+                out.add(Diagnostic.error(p.message()));
+            } else if (p.expected().isEmpty()) {
+                out.add(Diagnostic.error(p.message(), p.start(), p.end(), List.of()));
+            } else {
+                out.add(missingToken(p));
+            }
         }
         return out;
     }
 
+    /** "expected `;`, found `println`": the help label goes after the previous token, the found token is marked. */
+    private static Diagnostic missingToken(GrammarSyntaxException.Problem p) {
+        List<String> names = p.expected().stream().map(n -> "'" + n + "'").toList();
+        Diagnostic d = Diagnostic.error(p.message(), p.start(), p.end(), names);
+        boolean atEnd = p.start().equals(p.end());   // nothing follows: the file ended
+        if (p.expected().size() == 1 && p.insertAt() != null) {
+            Position at = p.insertAt();
+            List<Label> labels = new ArrayList<>();
+            labels.add(Label.primary(at, at, "help: add `" + p.expected().get(0) + "` here"));
+            if (!atEnd) {
+                labels.add(Label.secondary(p.start(), p.end(), "unexpected token"));
+            }
+            return d.withLabels(labels);
+        }
+        String list = p.expected().stream().map(n -> "`" + n + "`").collect(java.util.stream.Collectors.joining(" or "));
+        return d.withLabels(List.of(Label.primary(p.start(), p.end(), "expected " + list)));
+    }
+
     /**
      * @param e a grammar compilation failure
-     * @return one location-less diagnostic per problem
+     * @return one diagnostic per problem, located where the grammar source is known
      */
     public static List<Diagnostic> of(GrammarCompilationException e) {
-        return e.problems().stream().map(Diagnostic::error).toList();
+        return e.details().stream().map(p -> p.start() == null ? Diagnostic.error(p.message())
+                : Diagnostic.error(p.message(), p.start(), p.end(), List.of())).toList();
+    }
+
+    /**
+     * @param warnings warnings of the grammar parser
+     * @return one warning diagnostic per entry
+     */
+    public static List<Diagnostic> warnings(List<GrammarSyntaxException.Problem> warnings) {
+        return warnings.stream().map(p -> p.start() == null ? Diagnostic.warning(p.message())
+                : new Diagnostic(Severity.WARNING, p.message(), p.start(), p.end(), List.of(), List.of())).toList();
     }
 }
