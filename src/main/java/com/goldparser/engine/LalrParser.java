@@ -18,6 +18,10 @@ public final class LalrParser {
     private final ParserComponentFactory components;
     private final List<ParseListener> listeners = new ArrayList<>();
     private final List<SemanticActionListener> semanticListeners = new ArrayList<>();
+    private int maxErrors = DEFAULT_MAX_ERRORS;
+
+    /** Default limit of reported errors per parse. */
+    public static final int DEFAULT_MAX_ERRORS = 100;
 
     /** @param grammar the compiled grammar */
     public LalrParser(CompiledGrammar grammar) {
@@ -46,17 +50,32 @@ public final class LalrParser {
     }
 
     /**
+     * Sets how many errors a parse reports before it gives up. After an error the parser recovers and goes on to
+     * find further ones; {@code 1} restores stop-at-the-first-error behaviour.
+     *
+     * @param limit the maximum number of errors, at least 1 (default {@value #DEFAULT_MAX_ERRORS})
+     * @return this parser
+     */
+    public LalrParser maxErrors(int limit) {
+        if (limit < 1) {
+            throw new IllegalArgumentException("maxErrors must be at least 1");
+        }
+        this.maxErrors = limit;
+        return this;
+    }
+
+    /**
      * Parses {@code input}.
      *
      * @param input the text
-     * @return {@link ParseResult.Accepted} with the reduction tree, or {@link ParseResult.Rejected}
+     * @return {@link ParseResult.Accepted} with the reduction tree, or {@link ParseResult.Rejected} with every error found
      */
     public ParseResult parse(CharSequence input) {
         TokenFactory tokens = components.createTokenFactory();
         LexicalAnalysis lexer = components.createLexer(grammar, input, tokens);
         List<SemanticActionListener> sem = List.copyOf(semanticListeners);
         ParseContext ctx = new ParseContext(grammar, lexer, tokens, ParseListener.composite(listeners),
-                r -> sem.forEach(s -> s.onReduction(r)));
+                r -> sem.forEach(s -> s.onReduction(r)), maxErrors);
         ParserPhase phase = ScanPhase.INSTANCE;
         while (ctx.result() == null) {
             phase = phase.execute(ctx);

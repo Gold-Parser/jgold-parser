@@ -1,0 +1,91 @@
+package com.goldparser.diagnostic;
+
+import com.goldparser.engine.ParseError;
+import com.goldparser.engine.ParseResult;
+import com.goldparser.engine.Position;
+import com.goldparser.engine.Token;
+import com.goldparser.generator.GrammarCompilationException;
+import com.goldparser.grammar.GrammarSyntaxException;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Turns the failures of this library into {@link Diagnostic}s. */
+public final class ParseDiagnostics {
+    private static final int MAX_EXPECTED_IN_LABEL = 4;
+
+    private ParseDiagnostics() { }
+
+    /**
+     * @param result the outcome of a parse
+     * @return one diagnostic per error; empty for an accepted input
+     */
+    public static List<Diagnostic> of(ParseResult result) {
+        if (result instanceof ParseResult.Rejected r) {
+            return r.errors().stream().map(ParseDiagnostics::of).toList();
+        }
+        return List.of();
+    }
+
+    /**
+     * @param error a parse error
+     * @return the diagnostic for it, with its expected terminals and marked spans
+     */
+    public static Diagnostic of(ParseError error) {
+        return switch (error) {
+            case ParseError.LexicalError e -> Diagnostic.error(e.message(), e.position(), e.end(), List.of())
+                    .withLabels(List.of(Label.primary(e.position(), e.end(), "unrecognised input")));
+            case ParseError.SyntaxError e -> syntax(e);
+        };
+    }
+
+    private static Diagnostic syntax(ParseError.SyntaxError e) {
+        Diagnostic d = Diagnostic.error(e.message(), e.position(), e.end(), e.expectedNames());
+        Token previous = e.previous();
+        if (e.expected().size() == 1 && previous != null && previous.end().line() < e.position().line()) {
+            // Something is missing after the previous token, which ended on an earlier line: point there.
+            Position after = previous.end();
+            return d.withLabels(List.of(
+                    Label.primary(after, after, "help: " + insertion(e)),
+                    Label.secondary(e.position(), e.end(),
+                            e.atEndOfInput() ? "unexpected end of input" : "unexpected token")));
+        }
+        return d.withLabels(List.of(Label.primary(e.position(), e.end(), foundLabel(e))));
+    }
+
+    private static String insertion(ParseError.SyntaxError e) {
+        String shown = e.expectedNames().get(0);
+        boolean literal = shown.startsWith("'");
+        return literal ? "add `" + shown.substring(1, shown.length() - 1) + "` here" : "add " + shown + " here";
+    }
+
+    private static String foundLabel(ParseError.SyntaxError e) {
+        List<String> names = e.expectedNames();
+        if (names.isEmpty() || names.size() > MAX_EXPECTED_IN_LABEL) {
+            return e.atEndOfInput() ? "unexpected end of input" : "unexpected token";
+        }
+        String list = names.size() == 1 ? names.get(0)
+                : String.join(", ", names.subList(0, names.size() - 1)) + " or " + names.get(names.size() - 1);
+        return "expected " + list;
+    }
+
+    /**
+     * @param e a grammar (.grm) syntax failure
+     * @return one diagnostic per problem it holds
+     */
+    public static List<Diagnostic> of(GrammarSyntaxException e) {
+        List<Diagnostic> out = new ArrayList<>();
+        for (GrammarSyntaxException.Problem p : e.problems()) {
+            out.add(p.start() == null ? Diagnostic.error(p.message())
+                    : Diagnostic.error(p.message(), p.start(), p.end(), List.of()));
+        }
+        return out;
+    }
+
+    /**
+     * @param e a grammar compilation failure
+     * @return one location-less diagnostic per problem
+     */
+    public static List<Diagnostic> of(GrammarCompilationException e) {
+        return e.problems().stream().map(Diagnostic::error).toList();
+    }
+}

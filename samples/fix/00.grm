@@ -1,0 +1,8 @@
+"Start Symbol" = <Stmts>
+Id = {Letter}+
+Number = {Digit}+
+<Stmts> ::= <Stmt> <Stmts> | <Stmt>
+<Stmt> ::= Id '=' <E> ';'
+<E> ::= <E> '+' <T> | <T>
+<T> ::= <T> '*' <F> | <F>
+<F> ::= '(' <E> ')' | Number | Id

@@ -1,0 +1,39 @@
+package com.goldparser.testing;
+
+import com.goldparser.cli.CompileCommandJsonDiagnosticsTest;
+import com.goldparser.cli.CompileCommandErrorReportTest;
+import com.goldparser.cli.CompileCommandMultipleErrorsTest;
+import com.goldparser.diagnostic.DiagnosticModelTest;
+import com.goldparser.diagnostic.JsonDiagnosticRendererTest;
+import com.goldparser.diagnostic.ParseDiagnosticsTest;
+import com.goldparser.diagnostic.TextDiagnosticRendererTest;
+import com.goldparser.engine.ExpectedTerminalsMessageTest;
+import com.goldparser.engine.ParserErrorLimitTest;
+import com.goldparser.engine.ParserErrorRecoveryTest;
+import com.goldparser.engine.TokenSpanTest;
+import com.goldparser.grammar.GrammarErrorPositionTest;
+import com.goldparser.grammar.GrammarMultipleErrorsTest;
+
+/** Runs every feature test file. Each file also runs on its own through its own {@code main}. */
+public final class AllTests {
+    private AllTests() { }
+
+    /** @param args unused */
+    public static void main(String[] args) {
+        int failures = TokenSpanTest.run()
+                + ExpectedTerminalsMessageTest.run()
+                + ParserErrorRecoveryTest.run()
+                + ParserErrorLimitTest.run()
+                + DiagnosticModelTest.run()
+                + ParseDiagnosticsTest.run()
+                + TextDiagnosticRendererTest.run()
+                + JsonDiagnosticRendererTest.run()
+                + GrammarErrorPositionTest.run()
+                + GrammarMultipleErrorsTest.run()
+                + CompileCommandErrorReportTest.run()
+                + CompileCommandMultipleErrorsTest.run()
+                + CompileCommandJsonDiagnosticsTest.run();
+        System.out.println(failures == 0 ? "ALL FEATURE TESTS PASSED" : failures + " FEATURE TEST(S) FAILED");
+        MiniTest.exit(failures);
+    }
+}

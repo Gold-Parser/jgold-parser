@@ -127,13 +127,13 @@ public final class DfaLexer implements LexicalAnalysis {
         while (true) {
             Position start = position();
             if (offset >= input.length()) {
-                return tokens.createToken(grammar.eofSymbol(), "", start);
+                return tokens.createToken(grammar.eofSymbol(), "", start, start);
             }
             Match m = match(offset);
             if (m == null) {
                 String bad = String.valueOf(input.charAt(offset));
                 advance(1);
-                return tokens.createToken(grammar.errorSymbol(), bad, start);
+                return tokens.createToken(grammar.errorSymbol(), bad, start, position());
             }
             Symbol sym = grammar.symbol(m.symbol());
             switch (sym.kind()) {
@@ -141,7 +141,7 @@ public final class DfaLexer implements LexicalAnalysis {
                 case TERMINAL -> {
                     String text = input.subSequence(offset, offset + m.length()).toString();
                     advance(m.length());
-                    return tokens.createToken(sym, text, start);
+                    return tokens.createToken(sym, text, start, position());
                 }
                 case GROUP_START -> {
                     Optional<LexicalGroup> group = grammar.groupByStart(m.symbol());
@@ -154,12 +154,12 @@ public final class DfaLexer implements LexicalAnalysis {
                     }
                     String text = input.subSequence(offset, offset + m.length()).toString();
                     advance(m.length());
-                    return tokens.createToken(grammar.errorSymbol(), text, start);
+                    return tokens.createToken(grammar.errorSymbol(), text, start, position());
                 }
                 default -> {
                     String text = input.subSequence(offset, offset + m.length()).toString();
                     advance(m.length());
-                    return tokens.createToken(grammar.errorSymbol(), text, start);
+                    return tokens.createToken(grammar.errorSymbol(), text, start, position());
                 }
             }
         }
@@ -186,7 +186,7 @@ public final class DfaLexer implements LexicalAnalysis {
                     stack.pop();
                     continue;
                 }
-                return tokens.createToken(grammar.errorSymbol(), text.toString(), startPos);
+                return tokens.createToken(grammar.errorSymbol(), text.toString(), startPos, position());
             }
             if (cur.endSymbol() < 0 && isLineBreak(input.charAt(offset))) {
                 stack.pop();
@@ -222,6 +222,6 @@ public final class DfaLexer implements LexicalAnalysis {
         if (container < 0 || grammar.symbol(container).kind() == com.goldparser.model.SymbolKind.NOISE) {
             return null;
         }
-        return tokens.createToken(grammar.symbol(container), text.toString(), startPos);
+        return tokens.createToken(grammar.symbol(container), text.toString(), startPos, position());
     }
 }

@@ -1,0 +1,10 @@
+name = "String Literal",
+
+page = <html>
+   <head>
+     <title>Some page</title>
+   </head>
+   </body>
+     This is a tad easier than concatenating a series of strings!
+   </body>
+</html>

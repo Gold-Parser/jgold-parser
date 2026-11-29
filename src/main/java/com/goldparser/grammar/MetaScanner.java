@@ -1,5 +1,6 @@
 package com.goldparser.grammar;
 
+import com.goldparser.engine.Position;
 import com.goldparser.grammar.MetaToken.Kind;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,22 +13,39 @@ final class MetaScanner {
     private final int n;
     private int i;
     private int line = 1;
+    private int lineStart;
+    private int tokStart;
+    private Position tokPos = new Position(0, 1, 1);
     private boolean first = true;
     private final List<MetaToken> out = new ArrayList<>();
+    private final List<GrammarSyntaxException.Problem> problems = new ArrayList<>();
+
+    /**
+     * Scanner output.
+     *
+     * @param tokens   the tokens found; a problem token is simply missing
+     * @param problems the lexical problems found (the scanner skips to the next line after each)
+     */
+    record Result(List<MetaToken> tokens, List<GrammarSyntaxException.Problem> problems) { }
 
     private MetaScanner(CharSequence source) {
         this.s = source;
         this.n = source.length();
     }
 
-    static List<MetaToken> scan(CharSequence source) {
+    static Result scan(CharSequence source) {
         MetaScanner sc = new MetaScanner(source);
         sc.run();
-        return sc.out;
+        return new Result(sc.out, sc.problems);
     }
 
+    private Position positionAt(int offset) {
+        return new Position(offset, line, offset - lineStart + 1);
+    }
+
+    /** Emits a token spanning from the start of the current token to the current offset. */
     private void emit(Kind kind, String text) {
-        out.add(new MetaToken(kind, text, line, first));
+        out.add(new MetaToken(kind, text, tokPos, positionAt(i), first));
         first = false;
     }
 
@@ -40,8 +58,14 @@ final class MetaScanner {
         return true;
     }
 
+    /** A problem spanning the current token so far (at least one character). */
     private GrammarSyntaxException error(String msg) {
-        return new GrammarSyntaxException(msg, line);
+        int stop = Math.min(Math.max(i, tokStart + 1), n);
+        int lineEnd = tokStart;
+        while (lineEnd < n && s.charAt(lineEnd) != '\n') {
+            lineEnd++;
+        }
+        return new GrammarSyntaxException(msg, tokPos, positionAt(Math.min(stop, Math.max(lineEnd, tokStart + 1))));
     }
 
     private boolean isIdentChar(char c) {
@@ -50,50 +74,65 @@ final class MetaScanner {
 
     private void run() {
         while (i < n) {
-            char c = s.charAt(i);
-            if (c == '\n') {
-                line++;
-                first = true;
-                i++;
-            } else if (Character.isWhitespace(c)) {
-                i++;
-            } else if (c == '!') {
-                comment();
-            } else if (c == '\'') {
-                string();
-            } else if (c == '"') {
-                int j = i + 1;
-                while (j < n && s.charAt(j) != '"' && s.charAt(j) != '\n') {
-                    j++;
+            tokStart = i;
+            tokPos = positionAt(i);
+            try {
+                step();
+            } catch (GrammarSyntaxException e) {
+                problems.addAll(e.problems());
+                while (i < n && s.charAt(i) != '\n') {
+                    i++;
                 }
-                if (j >= n || s.charAt(j) != '"') {
-                    throw error("Unterminated quoted name");
-                }
-                emit(Kind.QUOTED, s.subSequence(i + 1, j).toString());
-                i = j + 1;
-            } else if (c == '[') {
-                setLiteral();
-            } else if (c == '{') {
-                setRef();
-            } else if (c == '<' && nonTerminal()) {
-                continue;
-            } else if (c == '<' || c == '>') {
-                emit(Kind.IDENT, String.valueOf(c));
-                i++;
-            } else if (at("::=")) {
-                emit(Kind.OP, "::=");
-                i += 3;
-            } else if (at("@=")) {
-                emit(Kind.OP, "@=");
-                i += 2;
-            } else if ("=|()*+?-".indexOf(c) >= 0) {
-                emit(Kind.OP, String.valueOf(c));
-                i++;
-            } else if (isIdentChar(c) && !(c == ':' && at("::="))) {
-                ident();
-            } else {
-                throw error("Unexpected character '" + c + "'");
             }
+        }
+    }
+
+    private void step() {
+        char c = s.charAt(i);
+        if (c == '\n') {
+            line++;
+            i++;
+            lineStart = i;
+            first = true;
+        } else if (Character.isWhitespace(c)) {
+            i++;
+        } else if (c == '!') {
+            comment();
+        } else if (c == '\'') {
+            string();
+        } else if (c == '"') {
+            int j = i + 1;
+            while (j < n && s.charAt(j) != '"' && s.charAt(j) != '\n') {
+                j++;
+            }
+            if (j >= n || s.charAt(j) != '"') {
+                throw error("Unterminated quoted name");
+            }
+            String name = s.subSequence(i + 1, j).toString();
+            i = j + 1;
+            emit(Kind.QUOTED, name);
+        } else if (c == '[') {
+            setLiteral();
+        } else if (c == '{') {
+            setRef();
+        } else if (c == '<' && nonTerminal()) {
+            return;
+        } else if (c == '<' || c == '>') {
+            i++;
+            emit(Kind.IDENT, String.valueOf(c));
+        } else if (at("::=")) {
+            i += 3;
+            emit(Kind.OP, "::=");
+        } else if (at("@=")) {
+            i += 2;
+            emit(Kind.OP, "@=");
+        } else if ("=|()*+?-".indexOf(c) >= 0) {
+            i++;
+            emit(Kind.OP, String.valueOf(c));
+        } else if (isIdentChar(c) && !(c == ':' && at("::="))) {
+            ident();
+        } else {
+            throw error("Unexpected character '" + c + "'");
         }
     }
 
@@ -112,12 +151,15 @@ final class MetaScanner {
                     if (s.charAt(i) == '\n') {
                         line++;
                         first = true;
+                        lineStart = i + 1;
                     }
                     i++;
                 }
             }
             if (depth > 0) {
-                throw error("Unterminated block comment");
+                // report on the opening "!*" only: the comment's end is the end of the file
+                throw new GrammarSyntaxException("Unterminated block comment", tokPos,
+                        new Position(tokStart + 2, tokPos.line(), tokPos.column() + 2));
             }
         } else {
             while (i < n && s.charAt(i) != '\n') {
@@ -217,8 +259,9 @@ final class MetaScanner {
         if (j >= n) {
             throw error("Unterminated {set}");
         }
-        emit(Kind.SETREF, s.subSequence(i + 1, j).toString().trim());
+        String inner = s.subSequence(i + 1, j).toString().trim();
         i = j + 1;
+        emit(Kind.SETREF, inner);
     }
 
     /** @return {@code true} if a {@code <Name>} token was consumed */
@@ -228,8 +271,9 @@ final class MetaScanner {
             j++;
         }
         if (j < n && s.charAt(j) == '>') {
-            emit(Kind.NONTERM, s.subSequence(i + 1, j).toString().trim());
+            String inner = s.subSequence(i + 1, j).toString().trim();
             i = j + 1;
+            emit(Kind.NONTERM, inner);
             return true;
         }
         return false;

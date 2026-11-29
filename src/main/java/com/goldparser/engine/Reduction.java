@@ -13,6 +13,7 @@ import java.util.List;
  * @param head       the head nonterminal
  * @param children   one node per handle symbol, in order
  * @param position   start position of the first child (or of the lookahead for empty productions)
+ *                   ({@link #end()} is the end of the last child, or {@code position} when there are none)
  */
 public record Reduction(Production production, Symbol head, List<ParseNode> children, Position position)
         implements ParseNode {
@@ -24,6 +25,11 @@ public record Reduction(Production production, Symbol head, List<ParseNode> chil
     @Override
     public Symbol symbol() {
         return head;
+    }
+
+    @Override
+    public Position end() {
+        return children.isEmpty() ? position : children.get(children.size() - 1).end();
     }
 
     /** @return child {@code i} */

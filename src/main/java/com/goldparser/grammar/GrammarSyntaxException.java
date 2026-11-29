@@ -1,21 +1,58 @@
 package com.goldparser.grammar;
 
-/** Thrown when GOLD meta-language source cannot be parsed or a definition is inconsistent. */
+import com.goldparser.engine.Position;
+import java.util.List;
+
+/**
+ * Thrown when GOLD meta-language source cannot be parsed or a definition is inconsistent. The meta-language parser
+ * recovers at the next definition, so one exception can carry every problem found in the file.
+ */
 public class GrammarSyntaxException extends RuntimeException {
     private static final long serialVersionUID = 1L;
-    private final int line;
+    private final transient List<Problem> problems;
+
+    /**
+     * One problem in the grammar source.
+     *
+     * @param message what is wrong
+     * @param start   first offending character, or {@code null} if the location is unknown
+     * @param end     position just after the offending text; {@code null} exactly when {@code start} is
+     */
+    public record Problem(String message, Position start, Position end) {
+        /** @return the one-based line, or 0 if unknown */
+        public int line() {
+            return start == null ? 0 : start.line();
+        }
+    }
 
     /**
      * @param message problem description
-     * @param line    1-based source line, or 0 if unknown
+     * @param start   start of the offending text
+     * @param end     end of the offending text (exclusive)
      */
-    public GrammarSyntaxException(String message, int line) {
-        super(line > 0 ? "line " + line + ": " + message : message);
-        this.line = line;
+    public GrammarSyntaxException(String message, Position start, Position end) {
+        this(List.of(new Problem(message, start, end)));
     }
 
-    /** @return the 1-based line, or 0 if unknown */
+    /** @param problems every problem found; at least one, in source order */
+    public GrammarSyntaxException(List<Problem> problems) {
+        super(describe(problems));
+        this.problems = List.copyOf(problems);
+    }
+
+    private static String describe(List<Problem> problems) {
+        Problem first = problems.get(0);
+        String text = first.line() > 0 ? "line " + first.line() + ": " + first.message() : first.message();
+        return problems.size() == 1 ? text : text + " (and " + (problems.size() - 1) + " more)";
+    }
+
+    /** @return the one-based line of the first problem, or 0 if unknown */
     public int line() {
-        return line;
+        return problems.get(0).line();
+    }
+
+    /** @return every problem, in source order */
+    public List<Problem> problems() {
+        return problems;
     }
 }

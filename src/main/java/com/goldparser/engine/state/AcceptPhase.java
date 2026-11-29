@@ -17,6 +17,10 @@ public final class AcceptPhase implements ParserPhase {
         if (!(node instanceof Reduction root)) {
             throw new IllegalStateException("Corrupt tables: accept without a start reduction");
         }
+        if (ctx.hasErrors()) {   // recovered from earlier errors: the tree is not trustworthy
+            ctx.reject();
+            return this;
+        }
         ctx.finish(new ParseResult.Accepted(root));
         ctx.listener().accepted(root);
         return this;

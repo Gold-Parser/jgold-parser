@@ -55,6 +55,21 @@
               </arguments>
             </configuration>
           </execution>
+          <!-- One small test file per feature; each also runs alone through its own main(). -->
+          <execution>
+            <id>run-feature-tests</id>
+            <phase>test</phase>
+            <goals><goal>exec</goal></goals>
+            <configuration>
+              <executable>java</executable>
+              <classpathScope>test</classpathScope>
+              <arguments>
+                <argument>-cp</argument>
+                <classpath/>
+                <argument>com.goldparser.testing.AllTests</argument>
+              </arguments>
+            </configuration>
+          </execution>
         </executions>
       </plugin>
 

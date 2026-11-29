@@ -207,3 +207,17 @@ attributes, `Type`/`Source` terminal attributes, nullable rules (`<>`), `!` and 
   EGT file produced by GOLD Builder itself was available, so reading such files is tested with a hand-built file that
   follows the reference layout.
 * Characters are UTF-16 code units (BMP), as in GOLD's engines. No error recovery.
+
+## Error reporting
+
+* `LalrParser` recovers after a syntax error and reports several per input (`maxErrors(n)` limits it; `1` stops at
+  the first). Messages list every terminal the table would accept: `Unexpected /: '/'. Expected: '(', '-', Number.`
+* Tokens and reductions carry start and end positions (line, column, absolute offset).
+* `ParseDiagnostics.of(result)` yields `Diagnostic` objects (position, expected list, message, labels), rendered by
+  `TextDiagnosticRenderer` (rustc style, with underlined source) or `JsonDiagnosticRenderer`.
+* `compile` prints grammar errors in that style; `--json-diagnostics` prints one line of JSON on standard error.
+
+## Tests
+
+One small file per feature under `src/test/java/com/goldparser/<package>/*Test.java`, run together by
+`com.goldparser.testing.AllTests` (and each alone through its own `main`).

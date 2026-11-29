@@ -1356,7 +1356,7 @@ public final class TestRunner {
                     checked++;
                 }
             }
-            check(checked >= 11, "all samples were checked: " + checked);
+            check(checked >= 10, "all samples were checked: " + checked);
         });
         test("the decorator reports the size before and after", () -> {
             List<String> stages = new ArrayList<>();

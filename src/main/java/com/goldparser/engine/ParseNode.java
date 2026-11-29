@@ -12,8 +12,11 @@ public sealed interface ParseNode permits Token, Reduction {
     /** @return the grammar symbol of this node (the head nonterminal for reductions) */
     Symbol symbol();
 
-    /** @return where this node starts in the input */
+    /** @return where this node starts in the input (inclusive) */
     Position position();
+
+    /** @return where this node ends in the input (exclusive): the position just after its last character */
+    Position end();
 
     /**
      * Double-dispatch entry point.

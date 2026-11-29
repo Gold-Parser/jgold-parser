@@ -25,20 +25,22 @@ import java.util.Map;
  */
 public final class MetaLanguageParser {
 
-    private record Attribute(String target, Map<String, String> values, int line) { }
+    private record Attribute(String target, Map<String, String> values, MetaToken at) { }
 
     private static final class GroupParts {
         String prefix;
         RegexNode start;
         RegexNode end;
         RegexNode line;
-        int lineNo;
+        MetaToken startTok;
+        MetaToken endTok;
     }
 
     private List<MetaToken> toks;
     private GrammarBuilder builder;
     private final List<Attribute> attributes = new ArrayList<>();
     private final Map<String, GroupParts> groupParts = new LinkedHashMap<>();
+    private final List<GrammarSyntaxException.Problem> problems = new ArrayList<>();
     private int rpos;
     private int rend;
 
@@ -64,21 +66,55 @@ public final class MetaLanguageParser {
      * @throws GrammarSyntaxException on any syntax or consistency error
      */
     public GrammarDefinition parse(CharSequence source) {
-        toks = MetaScanner.scan(source);
+        MetaScanner.Result scanned = MetaScanner.scan(source);
+        toks = scanned.tokens();
+        problems.clear();
+        problems.addAll(scanned.problems());
         builder = GrammarBuilder.create();
         attributes.clear();
         groupParts.clear();
         int pos = 0;
         while (pos < toks.size()) {
             int end = statementEnd(pos);
-            statement(pos, end);
+            try {
+                statement(pos, end);
+            } catch (GrammarSyntaxException e) {
+                addProblems(e.problems());
+            } catch (IllegalArgumentException e) {
+                addProblems(List.of(new GrammarSyntaxException.Problem(e.getMessage(), toks.get(pos).start(),
+                        toks.get(pos).end())));
+            }
             pos = end;
         }
-        finishGroups();
-        for (Attribute a : attributes) {
-            applyAttribute(a);
+        if (problems.isEmpty()) {   // later checks would only repeat the fallout of the errors above
+            try {
+                finishGroups();
+            } catch (IllegalArgumentException e) {
+                problems.add(new GrammarSyntaxException.Problem(e.getMessage(), null, null));
+            }
+            for (Attribute a : attributes) {
+                applyAttribute(a);
+            }
         }
-        return builder.build();
+        if (!problems.isEmpty()) {
+            throw new GrammarSyntaxException(problems.stream()
+                    .sorted(java.util.Comparator.comparingInt(GrammarSyntaxException.Problem::line)).toList());
+        }
+        try {
+            return builder.build();
+        } catch (IllegalArgumentException e) {
+            throw new GrammarSyntaxException(List.of(new GrammarSyntaxException.Problem(e.getMessage(), null, null)));
+        }
+    }
+
+    /** Adds problems, except those on a line where the scanner already complained (they would be fallout). */
+    private void addProblems(List<GrammarSyntaxException.Problem> found) {
+        for (GrammarSyntaxException.Problem p : found) {
+            boolean fallout = problems.stream().anyMatch(q -> q.line() == p.line() && p.line() > 0);
+            if (!fallout) {
+                problems.add(p);
+            }
+        }
     }
 
     // ----- statement boundaries -----------------------------------------------------------------------
@@ -113,7 +149,7 @@ public final class MetaLanguageParser {
     }
 
     private GrammarSyntaxException err(MetaToken t, String msg) {
-        return new GrammarSyntaxException(msg, t.line());
+        return new GrammarSyntaxException(msg, t.start(), t.end());
     }
 
     private void statement(int s, int e) {
@@ -291,13 +327,16 @@ public final class MetaLanguageParser {
         RegexNode regex = regex(s, e, at);
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.endsWith(" start")) {
-            parts(name.substring(0, name.length() - 6)).start = regex;
+            GroupParts p = parts(name.substring(0, name.length() - 6));
+            p.start = regex;
+            p.startTok = at;
         } else if (lower.endsWith(" end")) {
-            parts(name.substring(0, name.length() - 4)).end = regex;
+            GroupParts p = parts(name.substring(0, name.length() - 4));
+            p.end = regex;
+            p.endTok = at;
         } else if (lower.endsWith(" line")) {
             GroupParts p = parts(name.substring(0, name.length() - 5));
             p.line = regex;
-            p.lineNo = at.line();
         } else {
             builder.terminal(name, regex);
         }
@@ -316,9 +355,11 @@ public final class MetaLanguageParser {
             if (p.start != null && p.end != null) {
                 builder.blockGroup(p.prefix, p.start, p.end);
             } else if (p.start != null) {
-                throw new GrammarSyntaxException("'" + p.prefix + " Start' is defined without '" + p.prefix + " End'", 0);
+                problems.add(new GrammarSyntaxException.Problem("'" + p.prefix + " Start' is defined without '"
+                        + p.prefix + " End'", p.startTok.start(), p.startTok.end()));
             } else if (p.end != null) {
-                throw new GrammarSyntaxException("'" + p.prefix + " End' is defined without '" + p.prefix + " Start'", 0);
+                problems.add(new GrammarSyntaxException.Problem("'" + p.prefix + " End' is defined without '"
+                        + p.prefix + " Start'", p.endTok.start(), p.endTok.end()));
             }
             if (p.line != null) {
                 builder.lineGroup(p.prefix, p.line);
@@ -437,7 +478,7 @@ public final class MetaLanguageParser {
         if (s >= e || toks.get(s).kind() != Kind.SETREF) {
             throw err(at, "Expected { ... } after '@='");
         }
-        attributes.add(new Attribute(name, parseAttributeList(toks.get(s).text(), toks.get(s)), at.line()));
+        attributes.add(new Attribute(name, parseAttributeList(toks.get(s).text(), toks.get(s)), at));
     }
 
     private Map<String, String> parseAttributeList(String raw, MetaToken at) {
@@ -492,7 +533,7 @@ public final class MetaLanguageParser {
                 }
             }
         } catch (IllegalArgumentException ex) {
-            throw new GrammarSyntaxException(ex.getMessage(), a.line());
+            problems.add(new GrammarSyntaxException.Problem(ex.getMessage(), a.at().start(), a.at().end()));
         }
     }
 

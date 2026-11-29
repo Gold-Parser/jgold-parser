@@ -14,6 +14,7 @@ public record ShiftPhase(LalrAction.Shift action) implements ParserPhase {
         Token token = ctx.lookahead();
         ctx.push(new ParseContext.StackEntry(action.target(), token));
         ctx.consumeLookahead();
+        ctx.tokenShifted();
         ctx.listener().shifted(token, action.target());
         return ScanPhase.INSTANCE;
     }

@@ -1,21 +1,29 @@
 package com.goldparser.cli;
 
+import com.goldparser.diagnostic.Diagnostic;
+import com.goldparser.diagnostic.JsonDiagnosticRenderer;
+import com.goldparser.diagnostic.ParseDiagnostics;
+import com.goldparser.diagnostic.TextDiagnosticRenderer;
 import com.goldparser.generator.ConflictResolutionStrategy;
 import com.goldparser.generator.GenerationListener;
 import com.goldparser.generator.DfaTableBuilder;
+import com.goldparser.generator.GrammarCompilationException;
 import com.goldparser.generator.GrammarCompiler;
 import com.goldparser.generator.MinimizingDfaTableBuilder;
 import com.goldparser.generator.ShiftOverReduceStrategy;
 import com.goldparser.generator.StrictConflictStrategy;
 import com.goldparser.generator.SubsetConstructionDfaBuilder;
+import com.goldparser.grammar.GrammarSyntaxException;
 import com.goldparser.grammar.MetaLanguageParser;
 import com.goldparser.io.SerializationRegistry;
 import com.goldparser.io.SerializationStrategy;
 import com.goldparser.model.CompiledGrammar;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -23,7 +31,7 @@ import java.util.Set;
 /** {@code compile}: GOLD {@code .grm} grammar to compiled tables ({@code .cgt}, {@code .egt} or {@code .json}). */
 public final class CompileCommand implements Command {
     private static final Set<String> VALUE_OPTIONS = Set.of("-o", "--output", "--conflicts", "--format");
-    private static final Set<String> FLAGS = Set.of("-v", "--verbose", "--minimize");
+    private static final Set<String> FLAGS = Set.of("-v", "--verbose", "--minimize", "--json-diagnostics");
     private static final String DEFAULT_FORMAT = "cgt";
 
     private final SerializationRegistry formats;
@@ -67,8 +75,15 @@ public final class CompileCommand implements Command {
                                            shift   shift beats reduce; earlier production wins reduce/reduce
                   --minimize             Merge lexer DFA states that cannot be told apart. The lexer behaves exactly
                                          the same (including where it reports errors) with a smaller table.
+                  --json-diagnostics     Report errors and warnings on standard error as one line of JSON
+                                         ({"file":..., "diagnostics":[{severity, message, position, end, expected,
+                                         labels}]}) for editors and IDEs, instead of text. Lines and columns are
+                                         one-based, offsets zero-based, "end" exclusive.
                   -v, --verbose          Report each compilation stage
                   -h, --help             Show this help
+
+                Errors in the grammar are reported with the offending source line underlined; the grammar parser
+                keeps going after an error, so one run lists the problems of several definitions.
 
                 Exit codes: 0 success, 1 compilation failed, 2 invalid usage.
                 """.formatted(CommandLineRunner.PROGRAM);
@@ -84,22 +99,54 @@ public final class CompileCommand implements Command {
         ConflictResolutionStrategy strategy = strategy(parsed.value("--conflicts").orElse("strict"));
         boolean verbose = parsed.flag("-v", "--verbose");
 
+        boolean json = parsed.flag("--json-diagnostics");
+
+        String source = Files.readString(input, StandardCharsets.UTF_8);
+        List<Diagnostic> warnings = new ArrayList<>();
         DfaTableBuilder dfaBuilder = new SubsetConstructionDfaBuilder();
         if (parsed.flag("--minimize")) {
             dfaBuilder = new MinimizingDfaTableBuilder(dfaBuilder);
         }
-        CompiledGrammar grammar = GrammarCompiler.builder()
-                .dfaBuilder(dfaBuilder)
-                .conflictStrategy(strategy)
-                .listener(new ConsoleListener(out, err, verbose))
-                .build()
-                .compile(new MetaLanguageParser().parse(input));
+        CompiledGrammar grammar;
+        try {
+            grammar = GrammarCompiler.builder()
+                    .dfaBuilder(dfaBuilder)
+                    .conflictStrategy(strategy)
+                    .listener(new ConsoleListener(out, warnings, verbose))
+                    .build()
+                    .compile(new MetaLanguageParser().parse(source));
+        } catch (GrammarSyntaxException e) {
+            return fail(ParseDiagnostics.of(e), input, source, json, err);
+        } catch (GrammarCompilationException e) {
+            List<Diagnostic> all = new ArrayList<>(warnings);
+            all.addAll(ParseDiagnostics.of(e));
+            return fail(all, input, source, json, err);
+        }
+        report(warnings, input, source, json, err);
 
         Files.write(output, format.toBytes(grammar));
         out.println("Wrote " + output + " (" + grammar.symbols().size() + " symbols, "
                 + grammar.productions().size() + " productions, " + grammar.dfaStates().size() + " DFA states, "
                 + grammar.lalrStates().size() + " LALR states)");
         return ExitCodes.OK;
+    }
+
+    private static int fail(List<Diagnostic> diagnostics, Path input, String source, boolean json, PrintStream err) {
+        report(diagnostics, input, source, json, err);
+        return ExitCodes.FAILURE;
+    }
+
+    /** Prints diagnostics to {@code err}: underlined source text, or one line of JSON. */
+    private static void report(List<Diagnostic> diagnostics, Path input, String source, boolean json,
+                               PrintStream err) {
+        if (diagnostics.isEmpty()) {
+            return;
+        }
+        if (json) {
+            err.println(new JsonDiagnosticRenderer(input.toString()).render(diagnostics));
+        } else {
+            err.print(new TextDiagnosticRenderer(input.toString(), source).render(diagnostics));
+        }
     }
 
     /** {@code --format} wins; otherwise the extension of {@code --output}; otherwise CGT. */
@@ -136,12 +183,12 @@ public final class CompileCommand implements Command {
     /** Prints warnings (and, when verbose, stages and resolved conflicts) while compiling. */
     private static final class ConsoleListener implements GenerationListener {
         private final PrintStream out;
-        private final PrintStream err;
+        private final List<Diagnostic> warnings;
         private final boolean verbose;
 
-        ConsoleListener(PrintStream out, PrintStream err, boolean verbose) {
+        ConsoleListener(PrintStream out, List<Diagnostic> warnings, boolean verbose) {
             this.out = out;
-            this.err = err;
+            this.warnings = warnings;
             this.verbose = verbose;
         }
 
@@ -154,7 +201,7 @@ public final class CompileCommand implements Command {
 
         @Override
         public void warning(String message) {
-            err.println("warning: " + message);
+            warnings.add(Diagnostic.warning(message));
         }
 
         @Override

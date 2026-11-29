@@ -7,8 +7,8 @@ import java.util.List;
 /** Creates the plain {@link Token} and {@link Reduction} records. */
 public final class DefaultTokenFactory implements TokenFactory {
     @Override
-    public Token createToken(Symbol symbol, String text, Position position) {
-        return new Token(symbol, text, position);
+    public Token createToken(Symbol symbol, String text, Position position, Position end) {
+        return new Token(symbol, text, position, end);
     }
 
     @Override

@@ -17,6 +17,9 @@ public final class ScanPhase implements ParserPhase {
         if (token.symbol().kind() == SymbolKind.ERROR) {
             return new LexicalErrorPhase(token);
         }
+        if (ctx.recovering()) {
+            return RecoveryPhase.INSTANCE;
+        }
         LalrAction action = ctx.grammar().lalrState(ctx.currentState()).actionFor(token.symbol().index()).orElse(null);
         if (action instanceof LalrAction.Shift s) {
             return new ShiftPhase(s);
