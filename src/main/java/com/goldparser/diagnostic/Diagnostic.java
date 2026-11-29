@@ -13,9 +13,10 @@ import java.util.List;
  * @param end      where it ends (exclusive); {@code null} exactly when {@code position} is
  * @param expected what would have been accepted here, e.g. {@code '('}, {@code Number}; empty if not applicable
  * @param labels   marked spans for rendering; when empty, the renderer underlines {@code position..end}
+ * @param code     short identifier of the kind of finding, e.g. {@code unused-terminal}; {@code null} if it has none
  */
 public record Diagnostic(Severity severity, String message, Position position, Position end, List<String> expected,
-                         List<Label> labels) {
+                         List<Label> labels, String code) {
     public Diagnostic {
         if (severity == null || message == null) {
             throw new IllegalArgumentException("A diagnostic needs a severity and a message");
@@ -25,6 +26,12 @@ public record Diagnostic(Severity severity, String message, Position position, P
         }
         expected = List.copyOf(expected);
         labels = List.copyOf(labels);
+    }
+
+    /** A diagnostic without a code. */
+    public Diagnostic(Severity severity, String message, Position position, Position end, List<String> expected,
+                      List<Label> labels) {
+        this(severity, message, position, end, expected, labels, null);
     }
 
     /**
@@ -55,7 +62,12 @@ public record Diagnostic(Severity severity, String message, Position position, P
 
     /** @return a copy with these labels */
     public Diagnostic withLabels(List<Label> newLabels) {
-        return new Diagnostic(severity, message, position, end, expected, newLabels);
+        return new Diagnostic(severity, message, position, end, expected, newLabels, code);
+    }
+
+    /** @return a copy with this code */
+    public Diagnostic withCode(String newCode) {
+        return new Diagnostic(severity, message, position, end, expected, labels, newCode);
     }
 
     /** @return {@code true} if {@link #position()} is known */

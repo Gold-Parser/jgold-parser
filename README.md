@@ -26,9 +26,30 @@ bin/gold-parser-generator compile samples/calc.grm --format egt         # -> cal
 bin/gold-parser-generator compile samples/dlex.grm --minimize           # merge indistinguishable lexer states
 bin/gold-parser-generator dumpcgt calc.cgt [-o calc.txt]
 bin/gold-parser-generator dumpegt calc.egt [-o calc.txt]
+bin/gold-parser-generator lint samples/calc.grm [--skip left-recursion] [--json-diagnostics]
 bin/gold-parser-generator <command> --help
 ```
 Exit codes: 0 success, 1 failure (bad grammar, conflicts, unreadable file), 2 invalid usage.
+
+### lint
+
+`lint <grammar.grm | language.cgt>` warns about likely mistakes, shown like compiler messages with the grammar's line
+(a `.cgt` has no source text, so its findings are plain lines):
+
+| Check | Finds |
+|---|---|
+| `unused-terminal` | a terminal that no rule uses |
+| `unreachable` | a non-terminal that cannot be reached from the start symbol |
+| `non-productive` | a non-terminal that derives no sentence (an error when it is the start symbol) |
+| `left-recursion` | direct, indirect, or hidden behind something that can be empty (direct is normal for LALR: `--skip left-recursion`) |
+| `never-reduced` | a rule the parser table never reduces, usually the loser of a conflict |
+| `conflict` | each LALR conflict with the shortest input that causes it and the competing actions (`.grm` only) |
+
+`--skip a,b` turns checks off; `--json-diagnostics` prints all findings as one JSON document on stdout (each has a `code`).
+Exit codes: 0 nothing found, 1 findings, 2 usage error, unreadable file or a grammar that does not compile.
+The conflict input comes from a search of the canonical LR(1) automaton (`ConflictInput`), so a dangling else is shown as
+`if Id then if Id then Id else`; a conflict that only LALR has (merged lookaheads) is explained with the shortest prefix
+reaching its state, and says so.
 
 **Adding a command:** implement `com.goldparser.cli.Command` (name, description, help, execute) in its own class and add one line
 to `CommandRegistry.withDefaults()` (or call `registry.register(new MyCommand())` from your own `main`). The runner already
@@ -157,7 +178,8 @@ it from the second pass on; a directive before the text, the usual way, behaves 
 | `template` | `TemplateEngine` interface, `TemplateEngineRegistry`, `GenerationRequest`, shared `NameWords` / `TemplateFiles` / `Xml` |
 | `template.pgt` | the `.pgt` engine (parser, renderer, identifiers) and `PgtToPebbleConverter` |
 | `template.pebble` | the Pebble engine, its data model (`PebbleModel`), and the naming filters |
-| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `DumpCgtCommand`, `DumpEgtCommand`, `SkeletonCommand`, `Pgt2PebbleCommand`, `Arguments` |
+| `lint` | `GrammarLinter` and its checks, `ConflictInput` (shortest conflicting input), `GrammarFacts` |
+| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `LintCommand`, `DumpCgtCommand`, `DumpEgtCommand`, `SkeletonCommand`, `Pgt2PebbleCommand`, `Arguments` |
 | `demo` | `Main` and `ExpressionEvaluator` |
 
 ## Patterns and principles

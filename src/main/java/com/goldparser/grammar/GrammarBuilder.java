@@ -7,6 +7,7 @@ import com.goldparser.model.EndingMode;
 import com.goldparser.model.GrammarProperties;
 import com.goldparser.model.SymbolKind;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -76,6 +77,7 @@ public final class GrammarBuilder {
     private String startSymbol;
     private final Map<String, CharSet> sets = new LinkedHashMap<>();
     private final Map<String, TermSpec> terminals = new LinkedHashMap<>();
+    private final Map<String, com.goldparser.engine.Position[]> terminalSpans = new HashMap<>();
     private final Map<String, GroupSpec> groups = new LinkedHashMap<>();
     private final Map<String, SymbolKind> kindOverrides = new LinkedHashMap<>();
     private final Set<String> virtualOverrides = new HashSet<>();
@@ -134,6 +136,20 @@ public final class GrammarBuilder {
     }
 
     // ----- terminals --------------------------------------------------------------------------------
+
+    /**
+     * Records where a terminal's name is written in the grammar source.
+     *
+     * @param terminalName terminal name
+     * @param start        start of the name
+     * @param end          end of the name (exclusive)
+     * @return this builder
+     */
+    public GrammarBuilder terminalAt(String terminalName, com.goldparser.engine.Position start,
+                                     com.goldparser.engine.Position end) {
+        terminalSpans.put(terminalName, new com.goldparser.engine.Position[] {start, end});
+        return this;
+    }
 
     /** Declares a terminal (content unless the name implies noise, e.g. {@code Whitespace}). */
     public GrammarBuilder terminal(String terminalName, RegexNode regex) {
@@ -392,7 +408,9 @@ public final class GrammarBuilder {
                 }
             }
             boolean virtual = s.virtual || virtualOverrides.contains(k);
-            out.add(new TerminalDef(s.name, virtual ? null : s.regex, kind, virtual));
+            com.goldparser.engine.Position[] span = terminalSpans.get(s.name);
+            out.add(new TerminalDef(s.name, virtual ? null : s.regex, kind, virtual,
+                    span == null ? null : span[0], span == null ? null : span[1]));
         }
 
         List<GroupDef> groupDefs = new ArrayList<>();

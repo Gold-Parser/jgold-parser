@@ -55,7 +55,11 @@ public final class TextDiagnosticRenderer {
     public String render(Diagnostic d) {
         StringBuilder sb = new StringBuilder();
         String[] message = d.message().split("\n", -1);
-        sb.append(d.severity().label()).append(": ").append(message[0]).append('\n');
+        sb.append(d.severity().label());
+        if (d.code() != null) {
+            sb.append('[').append(d.code()).append(']');
+        }
+        sb.append(": ").append(message[0]).append('\n');
         List<Label> labels = d.effectiveLabels();
         if (!d.hasLocation()) {
             for (int i = 1; i < message.length; i++) {

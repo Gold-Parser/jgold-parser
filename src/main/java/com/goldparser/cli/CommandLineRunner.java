@@ -78,7 +78,7 @@ public final class CommandLineRunner {
     }
 
     private static boolean isHelp(String arg) {
-        return arg.equals("--help") || arg.equals("-h") || arg.equals("help");
+        return arg.equals("--help") || arg.equals("-h") || arg.equals("help") || arg.equals("/?");
     }
 
     private String usage() {

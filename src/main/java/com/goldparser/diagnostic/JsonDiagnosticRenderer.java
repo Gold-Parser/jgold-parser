@@ -6,12 +6,13 @@ import java.util.List;
 /**
  * Renders diagnostics as one line of JSON for editors and IDEs:
  * <pre>
- * {"file":"calc.grm","diagnostics":[{"severity":"error","message":"...","position":{"line":1,"column":3,"offset":2},
+ * {"file":"calc.grm","diagnostics":[{"severity":"error","code":"conflict","message":"...","position":{"line":1,"column":3,"offset":2},
  *  "end":{"line":1,"column":4,"offset":3},"expected":["'('","Number"],"labels":[{"start":{...},"end":{...},
  *  "text":"...","primary":true}]}]}
  * </pre>
  * Lines and columns are one-based, offsets zero-based character offsets, and {@code end} is exclusive.
- * {@code position} and {@code end} are {@code null} for a diagnostic without a location.
+ * {@code position} and {@code end} are {@code null} for a diagnostic without a location; {@code code} is present only
+ * for diagnostics that have one (the findings of {@code lint}).
  */
 public final class JsonDiagnosticRenderer {
     private final String sourceName;
@@ -37,8 +38,11 @@ public final class JsonDiagnosticRenderer {
     }
 
     private static void diagnostic(StringBuilder sb, Diagnostic d) {
-        sb.append("{\"severity\":").append(quote(d.severity().label()))
-                .append(",\"message\":").append(quote(d.message()))
+        sb.append("{\"severity\":").append(quote(d.severity().label()));
+        if (d.code() != null) {
+            sb.append(",\"code\":").append(quote(d.code()));
+        }
+        sb.append(",\"message\":").append(quote(d.message()))
                 .append(",\"position\":");
         position(sb, d.position());
         sb.append(",\"end\":");

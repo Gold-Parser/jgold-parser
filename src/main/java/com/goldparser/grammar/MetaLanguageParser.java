@@ -212,7 +212,7 @@ public final class MetaLanguageParser {
                 }
                 String name = joinNames(s, k);
                 if (toks.get(k).isOp("=")) {
-                    terminal(name, k + 1, e, t);
+                    terminal(name, k + 1, e, t, toks.get(k - 1));
                 } else if (toks.get(k).isOp("@=")) {
                     attribute(name, k + 1, e, t);
                 } else {
@@ -355,7 +355,7 @@ public final class MetaLanguageParser {
 
     // ----- terminals -----------------------------------------------------------------------------------------
 
-    private void terminal(String name, int s, int e, MetaToken at) {
+    private void terminal(String name, int s, int e, MetaToken at, MetaToken lastNameToken) {
         RegexNode regex = regex(s, e, at);
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.endsWith(" start")) {
@@ -370,7 +370,7 @@ public final class MetaLanguageParser {
             GroupParts p = parts(name.substring(0, name.length() - 5));
             p.line = regex;
         } else {
-            builder.terminal(name, regex);
+            builder.terminal(name, regex).terminalAt(name, at.start(), lastNameToken.end());
         }
     }
 
