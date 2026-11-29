@@ -291,18 +291,18 @@ public final class LalrOneTableBuilder implements LalrTableBuilder {
             buildLr0();
             computeLookaheads();
             List<LalrState> out = new ArrayList<>();
-            List<String> unresolved = new ArrayList<>();
+            List<GrammarCompilationException.Problem> unresolved = new ArrayList<>();
             for (int s = 0; s < states.size(); s++) {
                 out.add(buildState(s, unresolved));
             }
             if (!unresolved.isEmpty()) {
-                throw new GrammarCompilationException(unresolved);
+                throw GrammarCompilationException.ofProblems(unresolved);
             }
             listener.stageCompleted("LALR(1) tables", out.size() + " states");
             return new LalrTables(out, 0);
         }
 
-        LalrState buildState(int s, List<String> unresolved) {
+        LalrState buildState(int s, List<GrammarCompilationException.Problem> unresolved) {
             State st = states.get(s);
             Map<Integer, List<LalrAction>> candidates = new TreeMap<>();
             List<LalrAction> gotos = new ArrayList<>();
@@ -356,7 +356,9 @@ public final class LalrOneTableBuilder implements LalrTableBuilder {
                     listener.conflictResolved(conflict, c);
                     actions.add(c.action());
                 } else {
-                    unresolved.add(conflict.describe() + "\n    (" + ((Resolution.Unresolved) r).reason() + ")");
+                    unresolved.add(new GrammarCompilationException.Problem(
+                            conflict.describe() + "\n    (" + ((Resolution.Unresolved) r).reason() + ")",
+                            null, null, List.of(), conflict));
                 }
             }
             actions.addAll(gotos);

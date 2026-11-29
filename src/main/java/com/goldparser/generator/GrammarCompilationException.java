@@ -14,8 +14,29 @@ public class GrammarCompilationException extends RuntimeException {
      * @param message what is wrong
      * @param start   start of the offending text, or {@code null}
      * @param end     end of the offending text (exclusive), or {@code null}
+     * @param labels  further marked spans (start, end, text, primary) to draw with the problem; may be empty
+     * @param conflict the table conflict behind this problem, or {@code null}
      */
-    public record Problem(String message, Position start, Position end) { }
+    public record Problem(String message, Position start, Position end, List<Mark> labels, Conflict conflict) {
+        public Problem {
+            labels = List.copyOf(labels);
+        }
+
+        /** A problem without labels or conflict. */
+        public Problem(String message, Position start, Position end) {
+            this(message, start, end, List.of(), null);
+        }
+    }
+
+    /**
+     * A marked span of the grammar source.
+     *
+     * @param start   start of the span
+     * @param end     end of the span (exclusive)
+     * @param text    short remark
+     * @param primary whether it is the main span of the problem
+     */
+    public record Mark(Position start, Position end, String text, boolean primary) { }
 
     /** @param details the located problems; at least one */
     public static GrammarCompilationException ofProblems(List<Problem> details) {

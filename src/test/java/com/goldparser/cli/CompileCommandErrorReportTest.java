@@ -35,16 +35,16 @@ public final class CompileCommandErrorReportTest {
             check(!Files.exists(grm.resolveSibling("bad.cgt")), "no cgt");
         });
         t.test("a grammar problem without a position is shown as a plain error line", () -> {
-            Path grm = CliRun.grammarFile("amb.grm", "\"Start Symbol\" = <E>\n<E> ::= <E> '+' <E> | n\n");
+            Path grm = CliRun.grammarFile("nostart.grm", "\"Start Symbol\" = <S>\nId = {Letter}+\n");
             CliRun r = CliRun.run("compile", grm.toString());
-            check(r.err().startsWith("error: Shift/reduce conflict") && !r.err().contains("-->"), r.err());
+            eq("error: Start symbol <S> is not defined by any rule\n\n1 Error(s), 0 Warning(s)\n", r.err());
         });
-        t.test("a conflict is reported as an error with its details indented", () -> {
+        t.test("a conflict is reported as an error with its details as notes", () -> {
             Path grm = CliRun.grammarFile("amb.grm", "\"Start Symbol\" = <E>\n<E> ::= <E> '+' <E> | n\n");
             CliRun r = CliRun.run("compile", grm.toString());
             eq(1, r.code());
             check(r.err().startsWith("error: Shift/reduce conflict"), r.err());
-            check(r.err().contains("\n  shift to state"), r.err());
+            check(r.err().contains("\n  = shift to state"), r.err());
         });
         t.test("a successful compile prints no diagnostics", () -> {
             Path grm = CliRun.grammarFile("ok.grm", "\"Start Symbol\" = <S>\n<S> ::= 'a'\n");

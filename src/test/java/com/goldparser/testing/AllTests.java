@@ -3,6 +3,7 @@ package com.goldparser.testing;
 import com.goldparser.cli.CompileCommandJsonDiagnosticsTest;
 import com.goldparser.cli.CompileCommandErrorReportTest;
 import com.goldparser.cli.CompileCommandMultipleErrorsTest;
+import com.goldparser.cli.CompileCommandConflictReportTest;
 import com.goldparser.cli.CompileCommandSemanticErrorReportTest;
 import com.goldparser.cli.CompileCommandMissingTokenReportTest;
 import com.goldparser.diagnostic.DiagnosticModelTest;
@@ -34,6 +35,7 @@ public final class AllTests {
                 + GrammarMultipleErrorsTest.run()
                 + CompileCommandErrorReportTest.run()
                 + CompileCommandMultipleErrorsTest.run()
+                + CompileCommandConflictReportTest.run()
                 + CompileCommandSemanticErrorReportTest.run()
                 + CompileCommandMissingTokenReportTest.run()
                 + CompileCommandJsonDiagnosticsTest.run();

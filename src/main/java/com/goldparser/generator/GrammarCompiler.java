@@ -9,6 +9,7 @@ import com.goldparser.grammar.TerminalDef;
 import com.goldparser.model.AdvanceMode;
 import com.goldparser.model.CompiledGrammar;
 import com.goldparser.model.EndingMode;
+import com.goldparser.model.LalrAction;
 import com.goldparser.model.LexicalGroup;
 import com.goldparser.model.Production;
 import com.goldparser.model.Symbol;
@@ -198,7 +199,13 @@ public final class GrammarCompiler {
         DfaTables dfa = dfaBuilder.build(patterns, def.properties().caseSensitive(), listener);
         listener.stageCompleted("Lexer DFA", dfa.states().size() + " states, " + dfa.charSets().size() + " character sets");
 
-        LalrTables lalr = lalrBuilder.build(new LalrInput(symbols, productions, start), strategy, listener);
+        LalrTables lalr;
+        try {
+            lalr = lalrBuilder.build(new LalrInput(symbols, productions, start), strategy, listener);
+        } catch (GrammarCompilationException e) {
+            throw GrammarCompilationException.ofProblems(
+                    e.details().stream().map(p -> locate(p, def.productions(), symbols)).toList());
+        }
 
         return CompiledGrammar.builder()
                 .properties(def.properties())
@@ -279,5 +286,88 @@ public final class GrammarCompiler {
                     g.advance() == null ? AdvanceMode.CHARACTER : g.advance(),
                     g.ending() == null ? EndingMode.CLOSED : g.ending(), new ArrayList<>(nesting)));
         }
+    }
+
+    // ----- locating conflicts in the grammar source ---------------------------------------------------------
+
+    /** Adds source spans to a conflict problem: the rules involved are marked, the details become notes. */
+    private static GrammarCompilationException.Problem locate(GrammarCompilationException.Problem problem,
+                                                              List<ProductionDef> defs, List<Symbol> symbols) {
+        Conflict c = problem.conflict();
+        if (c == null) {
+            return problem;
+        }
+        List<LalrAction.Reduce> reduces = c.reduces();
+        ProductionDef first = defs.get(reduces.get(0).target());
+        if (span(first) == null) {
+            return problem;
+        }
+        List<GrammarCompilationException.Mark> marks = new ArrayList<>();
+        marks.add(new GrammarCompilationException.Mark(span(first)[0], span(first)[1],
+                "can reduce here", true));
+        for (LalrAction.Reduce r : reduces.subList(1, reduces.size())) {
+            ProductionDef other = defs.get(r.target());
+            if (span(other) != null) {
+                marks.add(new GrammarCompilationException.Mark(span(other)[0], span(other)[1],
+                        "or reduce here", false));
+            }
+        }
+        if (c.shift() != null) {
+            int at = shiftProduction(c, reduces.get(0).target());
+            ProductionDef shift = at < 0 ? null : defs.get(at);
+            String text = "or shift " + c.lookahead().displayName() + " here";
+            if (shift != null && span(shift) != null) {
+                if (shift == first) {
+                    marks.set(0, new GrammarCompilationException.Mark(span(first)[0], span(first)[1],
+                            "can reduce here, or shift " + c.lookahead().displayName() + " further on", true));
+                } else {
+                    marks.add(new GrammarCompilationException.Mark(span(shift)[0], span(shift)[1], text, false));
+                }
+            }
+        }
+        String[] lines = problem.message().split("\n");
+        StringBuilder message = new StringBuilder(lines[0].replaceAll(":$", ""));
+        for (int i = 1; i < lines.length; i++) {
+            message.append('\n').append(lines[i].strip().replaceAll("^\\((.*)\\)$", "$1"));
+        }
+        return new GrammarCompilationException.Problem(message.toString(), marks.get(0).start(), marks.get(0).end(),
+                marks, c);
+    }
+
+    private static com.goldparser.engine.Position[] span(ProductionDef p) {
+        if (!p.body().isEmpty() && p.body().get(0).start() != null) {
+            return new com.goldparser.engine.Position[] {p.body().get(0).start(),
+                p.body().get(p.body().size() - 1).end()};
+        }
+        return p.headStart() == null ? null : new com.goldparser.engine.Position[] {p.headStart(), p.headEnd()};
+    }
+
+    /**
+     * Finds the production holding the item that shifts the lookahead in the conflict state: it contains the lookahead
+     * after a prefix that and the reducing production's body are suffixes of one another.
+     */
+    private static int shiftProduction(Conflict c, int reduceId) {
+        List<Integer> reduceBody = c.productions().get(reduceId).body();
+        int fallback = -1;
+        for (Production p : c.productions()) {
+            List<Integer> body = p.body();
+            for (int k = 0; k < body.size(); k++) {
+                if (body.get(k) != c.lookahead().index()) {
+                    continue;
+                }
+                if (fallback < 0) {
+                    fallback = p.index();
+                }
+                List<Integer> prefix = body.subList(0, k);
+                if (endsWith(prefix, reduceBody) || endsWith(reduceBody, prefix)) {
+                    return p.index();
+                }
+            }
+        }
+        return fallback;
+    }
+
+    private static boolean endsWith(List<Integer> list, List<Integer> suffix) {
+        return list.size() >= suffix.size() && list.subList(list.size() - suffix.size(), list.size()).equals(suffix);
     }
 }

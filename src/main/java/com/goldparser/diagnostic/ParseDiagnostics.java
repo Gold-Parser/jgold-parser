@@ -109,8 +109,14 @@ public final class ParseDiagnostics {
      * @return one diagnostic per problem, located where the grammar source is known
      */
     public static List<Diagnostic> of(GrammarCompilationException e) {
-        return e.details().stream().map(p -> p.start() == null ? Diagnostic.error(p.message())
-                : Diagnostic.error(p.message(), p.start(), p.end(), List.of())).toList();
+        return e.details().stream().map(p -> {
+            if (p.start() == null) {
+                return Diagnostic.error(p.message());
+            }
+            Diagnostic d = Diagnostic.error(p.message(), p.start(), p.end(), List.of());
+            return p.labels().isEmpty() ? d : d.withLabels(p.labels().stream()
+                    .map(m -> new Label(m.start(), m.end(), m.text(), m.primary())).toList());
+        }).toList();
     }
 
     /**

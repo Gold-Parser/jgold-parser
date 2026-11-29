@@ -42,7 +42,7 @@ public final class CompileCommandJsonDiagnosticsTest {
             check(err.contains("},{\"severity\""), err);
         });
         t.test("compile problems without a location have a null position", () -> {
-            Path grm = CliRun.grammarFile("amb.grm", "\"Start Symbol\" = <E>\n<E> ::= <E> '+' <E> | n\n");
+            Path grm = CliRun.grammarFile("nostart.grm", "\"Start Symbol\" = <S>\nId = {Letter}+\n");
             String err = CliRun.run("compile", grm.toString(), "--json-diagnostics").err();
             check(err.contains("\"position\":null"), err);
         });
