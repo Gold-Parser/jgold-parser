@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Hand-written scanner for the GOLD meta-language. */
-final class MetaScanner {
+public final class MetaScanner {
     private static final String STOPPERS = "'\"{}[]()|=*+?!<>-";
 
     private final CharSequence s;
@@ -26,14 +26,14 @@ final class MetaScanner {
      * @param tokens   the tokens found; a problem token is simply missing
      * @param problems the lexical problems found (the scanner skips to the next line after each)
      */
-    record Result(List<MetaToken> tokens, List<GrammarSyntaxException.Problem> problems) { }
+    public record Result(List<MetaToken> tokens, List<GrammarSyntaxException.Problem> problems) { }
 
     private MetaScanner(CharSequence source) {
         this.s = source;
         this.n = source.length();
     }
 
-    static Result scan(CharSequence source) {
+    public static Result scan(CharSequence source) {
         MetaScanner sc = new MetaScanner(source);
         sc.run();
         return new Result(sc.out, sc.problems);

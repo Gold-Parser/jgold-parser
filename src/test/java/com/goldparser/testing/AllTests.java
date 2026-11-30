@@ -1,6 +1,7 @@
 package com.goldparser.testing;
 
 import com.goldparser.cli.CompileCommandJsonDiagnosticsTest;
+import com.goldparser.cli.FmtCommandTest;
 import com.goldparser.cli.LintCommandTest;
 import com.goldparser.cli.CompileCommandErrorReportTest;
 import com.goldparser.cli.CompileCommandMultipleErrorsTest;
@@ -40,7 +41,8 @@ public final class AllTests {
                 + CompileCommandSemanticErrorReportTest.run()
                 + CompileCommandMissingTokenReportTest.run()
                 + CompileCommandJsonDiagnosticsTest.run()
-                + LintCommandTest.run();
+                + LintCommandTest.run()
+                + FmtCommandTest.run();
         System.out.println(failures == 0 ? "ALL FEATURE TESTS PASSED" : failures + " FEATURE TEST(S) FAILED");
         MiniTest.exit(failures);
     }

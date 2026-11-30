@@ -27,6 +27,7 @@ bin/gold-parser-generator compile samples/dlex.grm --minimize           # merge 
 bin/gold-parser-generator dumpcgt calc.cgt [-o calc.txt]
 bin/gold-parser-generator dumpegt calc.egt [-o calc.txt]
 bin/gold-parser-generator lint samples/calc.grm [--skip left-recursion] [--json-diagnostics]
+bin/gold-parser-generator fmt --write samples/*.grm      # format grammars (--check lists those that need it)
 bin/gold-parser-generator <command> --help
 ```
 Exit codes: 0 success, 1 failure (bad grammar, conflicts, unreadable file), 2 invalid usage.
@@ -50,6 +51,18 @@ Exit codes: 0 nothing found, 1 findings, 2 usage error, unreadable file or a gra
 The conflict input comes from a search of the canonical LR(1) automaton (`ConflictInput`), so a dangling else is shown as
 `if Id then if Id then Id else`; a conflict that only LALR has (merged lookaheads) is explained with the shortest prefix
 reaching its state, and says so.
+
+### fmt
+
+`fmt [--write | --check] [--eol lf|crlf] [file...]` formats `.grm` files; only white space changes. One file prints to
+standard output, no file (or `-`) reads standard input, several files need `--write` or `--check` (`--check` exits 1 if
+any file needs formatting). Neighbouring definitions (no blank line or comment between them; rules and other
+definitions apart) get right-aligned `=` / `@=` / `::=`; rule continuation lines start with `|` under the operator; rule
+tokens are separated by one space; trailing comments line up; at most one blank line in a row; one line break at the end;
+no trailing white space. Terminal patterns keep their own spacing. A definition with a lexical error, a block comment
+inside it, or something other than symbols and `|` in a rule is copied as it is. Encodings (UTF-8, UTF-8 with mark,
+UTF-16 with mark) and the file's line breaks are kept. `GrammarFormatter` compares its result with the input (tokens and
+non-white-space characters) and returns the input if they differ.
 
 **Adding a command:** implement `com.goldparser.cli.Command` (name, description, help, execute) in its own class and add one line
 to `CommandRegistry.withDefaults()` (or call `registry.register(new MyCommand())` from your own `main`). The runner already
@@ -178,8 +191,9 @@ it from the second pass on; a directive before the text, the usual way, behaves 
 | `template` | `TemplateEngine` interface, `TemplateEngineRegistry`, `GenerationRequest`, shared `NameWords` / `TemplateFiles` / `Xml` |
 | `template.pgt` | the `.pgt` engine (parser, renderer, identifiers) and `PgtToPebbleConverter` |
 | `template.pebble` | the Pebble engine, its data model (`PebbleModel`), and the naming filters |
+| `format` | `GrammarFormatter` (whitespace-only grammar formatter), `TextFile` (encoding and byte-order mark) |
 | `lint` | `GrammarLinter` and its checks, `ConflictInput` (shortest conflicting input), `GrammarFacts` |
-| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `LintCommand`, `DumpCgtCommand`, `DumpEgtCommand`, `SkeletonCommand`, `Pgt2PebbleCommand`, `Arguments` |
+| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `LintCommand`, `FmtCommand`, `DumpCgtCommand`, `DumpEgtCommand`, `SkeletonCommand`, `Pgt2PebbleCommand`, `Arguments` |
 | `demo` | `Main` and `ExpressionEvaluator` |
 
 ## Patterns and principles

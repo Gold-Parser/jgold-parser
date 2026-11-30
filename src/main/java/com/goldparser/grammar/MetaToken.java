@@ -11,10 +11,10 @@ import com.goldparser.engine.Position;
  * @param end         where it ends (exclusive)
  * @param firstOnLine whether it is the first token of its line (used to find statement boundaries)
  */
-record MetaToken(Kind kind, String text, Position start, Position end, boolean firstOnLine) {
+public record MetaToken(Kind kind, String text, Position start, Position end, boolean firstOnLine) {
 
     /** Token classes. */
-    enum Kind {
+    public enum Kind {
         /** {@code "Property Name"} */
         QUOTED,
         /** {@code 'literal'} with {@code ''} unescaped */
@@ -32,11 +32,11 @@ record MetaToken(Kind kind, String text, Position start, Position end, boolean f
     }
 
     /** @return the one-based source line the token starts on */
-    int line() {
+    public int line() {
         return start.line();
     }
 
-    boolean isOp(String op) {
+    public boolean isOp(String op) {
         return kind == Kind.OP && text.equals(op);
     }
 }
