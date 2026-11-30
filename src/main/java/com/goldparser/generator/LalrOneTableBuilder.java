@@ -25,6 +25,21 @@ import java.util.TreeMap;
  * symbol accepts on EOF.
  */
 public final class LalrOneTableBuilder implements LalrTableBuilder {
+    private final boolean goldOrder;
+
+    /** Creates a builder that numbers states in the order the construction meets them. */
+    public LalrOneTableBuilder() {
+        this(false);
+    }
+
+    /**
+     * @param goldOrder {@code true}: number the successors of each state in the order of their symbols, as GOLD
+     *                  does (terminals first, then nonterminals, each by symbol index), not in the order of the
+     *                  items that lead to them
+     */
+    public LalrOneTableBuilder(boolean goldOrder) {
+        this.goldOrder = goldOrder;
+    }
 
     private record Item(int prod, int dot) { }
 
@@ -42,9 +57,14 @@ public final class LalrOneTableBuilder implements LalrTableBuilder {
         }
     }
 
+    private static int goldRank(LalrAction a) {
+        return a instanceof LalrAction.Accept ? 0 : a instanceof LalrAction.Shift ? 1
+                : a instanceof LalrAction.Goto ? 2 : 3;
+    }
+
     @Override
     public LalrTables build(LalrInput input, ConflictResolutionStrategy strategy, GenerationListener listener) {
-        return new Run(input, strategy, listener).execute();
+        return new Run(input, strategy, listener, goldOrder).execute();
     }
 
     /** One table construction; holds all the working data. */
@@ -66,7 +86,10 @@ public final class LalrOneTableBuilder implements LalrTableBuilder {
         final List<State> states = new ArrayList<>();
         final Map<List<Item>, Integer> stateIds = new HashMap<>();
 
-        Run(LalrInput in, ConflictResolutionStrategy strategy, GenerationListener listener) {
+        final boolean goldOrder;
+
+        Run(LalrInput in, ConflictResolutionStrategy strategy, GenerationListener listener, boolean goldOrder) {
+            this.goldOrder = goldOrder;
             this.in = in;
             this.strategy = strategy;
             this.listener = listener;
@@ -211,7 +234,7 @@ public final class LalrOneTableBuilder implements LalrTableBuilder {
             addState(List.of(new Item(augProd, 0)));
             for (int s = 0; s < states.size(); s++) {
                 State st = states.get(s);
-                Map<Integer, List<Item>> next = new LinkedHashMap<>();
+                Map<Integer, List<Item>> next = goldOrder ? new TreeMap<>() : new LinkedHashMap<>();
                 for (Item it : closure0(st.kernel)) {
                     Production p = prods.get(it.prod());
                     if (it.dot() < p.body().size()) {
@@ -362,7 +385,13 @@ public final class LalrOneTableBuilder implements LalrTableBuilder {
                 }
             }
             actions.addAll(gotos);
-            actions.sort(Comparator.comparingInt(LalrAction::symbolId));
+            if (goldOrder) {
+                // GOLD lists accept, then shifts, then gotos, then reduces, each by symbol index
+                actions.sort(Comparator.comparingInt(LalrOneTableBuilder::goldRank)
+                        .thenComparingInt(LalrAction::symbolId));
+            } else {
+                actions.sort(Comparator.comparingInt(LalrAction::symbolId));
+            }
             return new LalrState(actions);
         }
     }

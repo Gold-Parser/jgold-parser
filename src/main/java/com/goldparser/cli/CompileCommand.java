@@ -9,6 +9,7 @@ import com.goldparser.generator.GenerationListener;
 import com.goldparser.generator.DfaTableBuilder;
 import com.goldparser.generator.GrammarCompilationException;
 import com.goldparser.generator.GrammarCompiler;
+import com.goldparser.generator.LalrOneTableBuilder;
 import com.goldparser.generator.MinimizingDfaTableBuilder;
 import com.goldparser.generator.ShiftOverReduceStrategy;
 import com.goldparser.generator.StrictConflictStrategy;
@@ -16,6 +17,7 @@ import com.goldparser.generator.SubsetConstructionDfaBuilder;
 import com.goldparser.grammar.GrammarDefinition;
 import com.goldparser.grammar.GrammarSyntaxException;
 import com.goldparser.grammar.MetaLanguageParser;
+import com.goldparser.io.EgtSerializationStrategy;
 import com.goldparser.io.SerializationRegistry;
 import com.goldparser.io.SerializationStrategy;
 import com.goldparser.model.CompiledGrammar;
@@ -32,7 +34,7 @@ import java.util.Set;
 /** {@code compile}: GOLD {@code .grm} grammar to compiled tables ({@code .cgt}, {@code .egt} or {@code .json}). */
 public final class CompileCommand implements Command {
     private static final Set<String> VALUE_OPTIONS = Set.of("-o", "--output", "--conflicts", "--format");
-    private static final Set<String> FLAGS = Set.of("-v", "--verbose", "--minimize", "--json-diagnostics");
+    private static final Set<String> FLAGS = Set.of("-v", "--verbose", "--minimize", "--json-diagnostics", "--gold");
     private static final String DEFAULT_FORMAT = "cgt";
 
     private final SerializationRegistry formats;
@@ -80,6 +82,13 @@ public final class CompileCommand implements Command {
                                          ({"file":..., "diagnostics":[{severity, message, position, end, expected,
                                          labels}]}) for editors and IDEs, instead of text. Lines and columns are
                                          one-based, offsets zero-based, "end" exclusive.
+                  --gold                Imitate GOLD's output as closely as possible
+                                         Sorts the symbol table like GOLD Parser Builder (end of file, error, noise,
+                                         groups, terminals, nonterminals; each sorted by name, case-insensitively,
+                                         with '-' before '('), numbers the DFA states depth first, and for .egt
+                                         writes GOLD's property records. Rules keep their order in the grammar.
+                                         Use generated constants instead of fixed indices: renaming or adding
+                                         symbols or rules changes the numbers.
                   -v, --verbose          Report each compilation stage
                   -h, --help             Show this help
 
@@ -99,17 +108,20 @@ public final class CompileCommand implements Command {
         Path output = explicitOutput.orElseGet(() -> defaultOutput(input, format));
         ConflictResolutionStrategy strategy = strategy(parsed.value("--conflicts").orElse("strict"));
         boolean verbose = parsed.flag("-v", "--verbose");
+        boolean gold = parsed.flag("--gold");
+        SerializationStrategy writer = gold && format instanceof EgtSerializationStrategy egt
+                ? egt.withGoldProperties() : format;
 
         boolean json = parsed.flag("--json-diagnostics");
 
         String source = Files.readString(input, StandardCharsets.UTF_8);
         List<Diagnostic> warnings = new ArrayList<>();
-        DfaTableBuilder dfaBuilder = new SubsetConstructionDfaBuilder();
+        DfaTableBuilder dfaBuilder = new SubsetConstructionDfaBuilder(gold);
         if (parsed.flag("--minimize")) {
             dfaBuilder = new MinimizingDfaTableBuilder(dfaBuilder);
         }
         CompiledGrammar grammar;
-        MetaLanguageParser metaParser = new MetaLanguageParser();
+        MetaLanguageParser metaParser = new MetaLanguageParser().goldConventions(gold);
         try {
             GrammarDefinition definition = metaParser.parse(source);
             warnings.addAll(0, ParseDiagnostics.warnings(metaParser.warnings()));
@@ -117,6 +129,8 @@ public final class CompileCommand implements Command {
                     .dfaBuilder(dfaBuilder)
                     .conflictStrategy(strategy)
                     .requireStartSymbol(true)
+                    .goldOrder(gold)
+                    .lalrBuilder(new LalrOneTableBuilder(gold))
                     .listener(new ConsoleListener(out, warnings, verbose))
                     .build()
                     .compile(definition);
@@ -131,7 +145,7 @@ public final class CompileCommand implements Command {
         }
         report(warnings, input, source, json, err);
 
-        Files.write(output, format.toBytes(grammar));
+        Files.write(output, writer.toBytes(grammar));
         out.println("Wrote " + output + " (" + grammar.symbols().size() + " symbols, "
                 + grammar.productions().size() + " productions, " + grammar.dfaStates().size() + " DFA states, "
                 + grammar.lalrStates().size() + " LALR states)");

@@ -33,6 +33,7 @@ public final class GrammarCompiler {
     private final ConflictResolutionStrategy strategy;
     private final GenerationListener listener;
     private final boolean requireStartSymbol;
+    private final boolean goldOrder;
 
     /**
      * @param dfaBuilder  lexer table builder
@@ -56,7 +57,23 @@ public final class GrammarCompiler {
     public GrammarCompiler(DfaTableBuilder dfaBuilder, LalrTableBuilder lalrBuilder,
                            ConflictResolutionStrategy strategy, GenerationListener listener,
                            boolean requireStartSymbol) {
+        this(dfaBuilder, lalrBuilder, strategy, listener, requireStartSymbol, false);
+    }
+
+    /**
+     * @param dfaBuilder         lexer table builder
+     * @param lalrBuilder        parser table builder
+     * @param strategy           conflict policy
+     * @param listener           observer of the compilation
+     * @param requireStartSymbol see above
+     * @param goldOrder          {@code true}: sort the symbol table the way GOLD Parser Builder does (see
+     *                           {@link GoldSymbolOrder}) instead of keeping declaration order
+     */
+    public GrammarCompiler(DfaTableBuilder dfaBuilder, LalrTableBuilder lalrBuilder,
+                           ConflictResolutionStrategy strategy, GenerationListener listener,
+                           boolean requireStartSymbol, boolean goldOrder) {
         this.requireStartSymbol = requireStartSymbol;
+        this.goldOrder = goldOrder;
         this.dfaBuilder = Objects.requireNonNull(dfaBuilder);
         this.lalrBuilder = Objects.requireNonNull(lalrBuilder);
         this.strategy = Objects.requireNonNull(strategy);
@@ -80,6 +97,7 @@ public final class GrammarCompiler {
         private ConflictResolutionStrategy strategy = new StrictConflictStrategy();
         private GenerationListener listener = GenerationListener.silent();
         private boolean requireStartSymbol;
+        private boolean goldOrder;
 
         public Builder dfaBuilder(DfaTableBuilder v) { this.dfa = v; return this; }
         public Builder lalrBuilder(LalrTableBuilder v) { this.lalr = v; return this; }
@@ -90,9 +108,12 @@ public final class GrammarCompiler {
         /** Makes a missing "Start Symbol" property an error instead of defaulting to the first rule. */
         public Builder requireStartSymbol(boolean v) { this.requireStartSymbol = v; return this; }
 
+        /** Sorts the symbol table like GOLD Parser Builder does (see {@link GoldSymbolOrder}). */
+        public Builder goldOrder(boolean v) { this.goldOrder = v; return this; }
+
         /** @return the configured compiler */
         public GrammarCompiler build() {
-            return new GrammarCompiler(dfa, lalr, strategy, listener, requireStartSymbol);
+            return new GrammarCompiler(dfa, lalr, strategy, listener, requireStartSymbol, goldOrder);
         }
     }
 
@@ -193,18 +214,28 @@ public final class GrammarCompiler {
             problems.forEach(m -> all.add(new GrammarCompilationException.Problem(m, null, null)));
             throw GrammarCompilationException.ofProblems(all);
         }
+        if (goldOrder) {
+            nameGroupSymbolsByText(symbols, patterns);
+            GoldSymbolOrder order = GoldSymbolOrder.of(symbols);
+            symbols = order.symbols();
+            patterns = order.patterns(patterns);
+            productions = order.productions(productions);
+            groups = order.groups(groups);
+            start = order.map(start);
+        }
         listener.stageCompleted("Symbol table", symbols.size() + " symbols, " + productions.size() + " productions");
 
         listener.stageStarted("Lexer DFA");
         DfaTables dfa = dfaBuilder.build(patterns, def.properties().caseSensitive(), listener);
         listener.stageCompleted("Lexer DFA", dfa.states().size() + " states, " + dfa.charSets().size() + " character sets");
 
+        final List<Symbol> tableSymbols = symbols;
         LalrTables lalr;
         try {
-            lalr = lalrBuilder.build(new LalrInput(symbols, productions, start), strategy, listener);
+            lalr = lalrBuilder.build(new LalrInput(tableSymbols, productions, start), strategy, listener);
         } catch (GrammarCompilationException e) {
             throw GrammarCompilationException.ofProblems(
-                    e.details().stream().map(p -> locate(p, def.productions(), symbols)).toList());
+                    e.details().stream().map(p -> locate(p, def.productions(), tableSymbols)).toList());
         }
 
         return CompiledGrammar.builder()
@@ -219,6 +250,20 @@ public final class GrammarCompiler {
                 .initialDfaState(dfa.initialState())
                 .initialLalrState(lalr.initialState())
                 .build();
+    }
+
+    /**
+     * GOLD names the start and end symbols of a group after the text they match ({@code '/*'}), not after the
+     * terminal that defines them ({@code Comment Start}), when that text is a plain literal.
+     */
+    private static void nameGroupSymbolsByText(List<Symbol> symbols, List<LexicalPattern> patterns) {
+        for (LexicalPattern p : patterns) {
+            Symbol s = symbols.get(p.symbolIndex());
+            if ((s.kind() == SymbolKind.GROUP_START || s.kind() == SymbolKind.GROUP_END)
+                    && p.regex() instanceof RegexNode.Literal l) {
+                symbols.set(p.symbolIndex(), Symbol.create(s.index(), l.text(), s.kind()));
+            }
+        }
     }
 
     private int resolveTerminal(String name, Map<String, Integer> terminalIds, Map<String, TerminalDef> declared,

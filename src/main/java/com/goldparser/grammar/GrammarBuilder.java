@@ -74,6 +74,7 @@ public final class GrammarBuilder {
     private String about = "";
     private boolean caseSensitive = false;
     private boolean autoWhitespace = true;
+    private boolean goldConventions;
     private String startSymbol;
     private final Map<String, CharSet> sets = new LinkedHashMap<>();
     private final Map<String, TermSpec> terminals = new LinkedHashMap<>();
@@ -81,6 +82,7 @@ public final class GrammarBuilder {
     private final Map<String, GroupSpec> groups = new LinkedHashMap<>();
     private final Map<String, SymbolKind> kindOverrides = new LinkedHashMap<>();
     private final Set<String> virtualOverrides = new HashSet<>();
+    private final Map<String, String> virtualNames = new LinkedHashMap<>();
     private final List<ProductionDef> productions = new ArrayList<>();
 
     /** @return a new, empty builder */
@@ -107,6 +109,12 @@ public final class GrammarBuilder {
     public GrammarBuilder caseSensitive(boolean v) { this.caseSensitive = v; return this; }
     /** Enables/disables the implicit {@code Whitespace} terminal (GOLD default: enabled). */
     public GrammarBuilder autoWhitespace(boolean v) { this.autoWhitespace = v; return this; }
+    /**
+     * Makes the implicit terminals the ones GOLD Parser Builder writes: {@code Whitespace} over GOLD's full
+     * Unicode white space, and a {@code NewLine} that lists the line feed, carriage return (optionally followed by a
+     * line feed), line separator and paragraph separator as separate alternatives.
+     */
+    public GrammarBuilder goldConventions(boolean v) { this.goldConventions = v; return this; }
     /** Sets the start nonterminal (name without angle brackets). */
     public GrammarBuilder startSymbol(String v) { this.startSymbol = v; return this; }
 
@@ -194,6 +202,7 @@ public final class GrammarBuilder {
     /** Terminal attribute {@code Source}: {@code true} makes the terminal virtual. */
     public GrammarBuilder terminalSource(String terminalName, boolean virtual) {
         if (virtual) {
+            virtualNames.putIfAbsent(key(terminalName), terminalName);
             virtualOverrides.add(key(terminalName));
         } else {
             virtualOverrides.remove(key(terminalName));
@@ -349,13 +358,25 @@ public final class GrammarBuilder {
         Map<String, TermSpec> t = new LinkedHashMap<>(terminals);
         boolean hasLineGroup = groups.values().stream().anyMatch(g -> g.line);
 
+        if (goldConventions) {
+            // GOLD keeps a terminal whose Source is Virtual, declared by attribute alone, as a symbol that the
+            // lexer never produces; without this it would become a literal keyword of the same name.
+            for (Map.Entry<String, String> v : virtualNames.entrySet()) {
+                if (virtualOverrides.contains(v.getKey()) && t.values().stream().noneMatch(s -> key(s.name).equals(v.getKey()))) {
+                    t.put(v.getValue(), new TermSpec(v.getValue(), null, null, true));
+                }
+            }
+        }
         TermSpec newline = t.values().stream().filter(s -> s.name.equalsIgnoreCase("NewLine")).findFirst().orElse(null);
         if (hasLineGroup && newline == null) {
             CharSet cr = CharSet.ofChar('\r');
             CharSet lf = CharSet.ofChar('\n');
-            newline = new TermSpec("NewLine", RegexNode.alt(
-                    RegexNode.seq(RegexNode.set(cr), RegexNode.set(lf)), RegexNode.set(cr), RegexNode.set(lf)),
-                    null, false);
+            RegexNode regex = goldConventions
+                    ? RegexNode.alt(RegexNode.set(lf), RegexNode.seq(RegexNode.set(cr), RegexNode.opt(RegexNode.set(lf))),
+                            RegexNode.set(CharSet.ofChar(0x2028)), RegexNode.set(CharSet.ofChar(0x2029)))
+                    : RegexNode.alt(RegexNode.seq(RegexNode.set(cr), RegexNode.set(lf)), RegexNode.set(cr),
+                            RegexNode.set(lf));
+            newline = new TermSpec("NewLine", regex, null, false);
             t.put("NewLine", newline);
         }
         TermSpec explicitWhitespace = t.values().stream().filter(s -> s.name.equalsIgnoreCase("Whitespace"))
@@ -371,7 +392,13 @@ public final class GrammarBuilder {
         boolean hasWhitespace = explicitWhitespace != null;
         if (autoWhitespace && !hasWhitespace) {
             CharSet ws = PredefinedCharSets.find("Whitespace").orElseThrow();
-            if (newline != null) {
+            if (goldConventions) {
+                // GOLD's implicit white space is {All Whitespace}, which it defines with a stray U+2026
+                ws = PredefinedCharSets.find("All Whitespace").orElseThrow().union(CharSet.ofChar(0x2026));
+                if (newline != null) {
+                    ws = ws.minus(PredefinedCharSets.find("All Newline").orElseThrow());
+                }
+            } else if (newline != null) {
                 ws = ws.minus(CharSet.of("\r\n"));
             }
             t.put("Whitespace", new TermSpec("Whitespace", RegexNode.plus(RegexNode.set(ws)), SymbolKind.NOISE, false));

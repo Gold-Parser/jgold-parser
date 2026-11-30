@@ -45,6 +45,19 @@ public final class MetaLanguageParser {
     private CharSequence src = "";
     private int rpos;
     private int rend;
+    private boolean goldConventions;
+
+    /**
+     * Makes the implicit {@code Whitespace} and {@code NewLine} terminals the ones GOLD Parser Builder writes
+     * (see {@link GrammarBuilder#goldConventions(boolean)}).
+     *
+     * @param v {@code true} for GOLD's conventions
+     * @return this parser
+     */
+    public MetaLanguageParser goldConventions(boolean v) {
+        this.goldConventions = v;
+        return this;
+    }
 
     /**
      * Parses a grammar file (UTF-8).
@@ -74,7 +87,7 @@ public final class MetaLanguageParser {
         problems.clear();
         warnings.clear();
         problems.addAll(scanned.problems());
-        builder = GrammarBuilder.create();
+        builder = GrammarBuilder.create().goldConventions(goldConventions);
         attributes.clear();
         groupParts.clear();
         int pos = 0;
