@@ -18,8 +18,7 @@ public final class CommandRegistry {
     public static CommandRegistry withDefaults() {
         return new CommandRegistry()
                 .register(new CompileCommand())
-                .register(new DumpCgtCommand())
-                .register(new DumpEgtCommand())
+                .register(new DumpCommand())
                 .register(new LintCommand())
                 .register(new FmtCommand())
                 .register(new SkeletonCommand())
