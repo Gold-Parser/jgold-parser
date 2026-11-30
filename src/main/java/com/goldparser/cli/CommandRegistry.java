@@ -19,6 +19,7 @@ public final class CommandRegistry {
         return new CommandRegistry()
                 .register(new CompileCommand())
                 .register(new DumpCommand())
+                .register(new InspectCommand())
                 .register(new LintCommand())
                 .register(new FmtCommand())
                 .register(new SkeletonCommand())
