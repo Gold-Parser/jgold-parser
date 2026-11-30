@@ -1,5 +1,7 @@
 package com.goldparser.cli;
 
+import com.goldparser.cli.inspect.InspectCommand;
+
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
