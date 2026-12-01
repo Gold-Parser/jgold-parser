@@ -1,0 +1,124 @@
+! -----------------------------------------------------------------------
+! YACC
+!
+! Yet Another Compiler-Compiler
+!
+! One of the oldest and most respected parsing engine generators available to 
+! developers is YACC. Like "vi" "grep" and "awk", this software is considered 
+! the de facto standard in the UNIX world. YACC, which is an acronym for Yet 
+! Another Compiler-Compiler, was developed by Stephen C. Johnson at AT&T 
+! YACC can be used to create parsers using the C and C++ programming 
+! languages. 
+! 
+! The term "YACC" actually refers to two separate compiler-compilers, "lex" and 
+! "yacc", which constitute the development platform. Each application is used 
+! to generate a different part of the parsing system and, in turn, use 
+! different input files with the same generic format, but varying semantics. 
+! 
+! The "lex" application generates a new program called "lex.yy.c" which 
+! implements the tokenizer using a Deterministic Finite Automaton. The other 
+! application, "yacc", generates a new program called "y.tab.c" which 
+! implements a LALR parsing algorithm. Once each application has created their 
+! respective program, both can be combined to create the complete system. 
+! 
+! Grammar version 3 
+! 
+! -----------------------------------------------------------------------
+
+
+"Name"    = 'YACC'
+"Author"  = 'Stephen C. Johnson'
+"Version" = '1979'
+"About"   = 'YACC, Yet Another Compiler-Compiler, is the oldest and most'
+          | 'respected parser generators available.'
+
+"Start Symbol"  = <YACC Grammar>
+
+"Virtual Terminals" = RuleName SynError CommentStart1 CommentEnd1 CommentStart2 CommentEnd2
+! 		a RuleName is an identifier that 
+!		(a) starts at position 1, or
+! 		(b) is directly followed by a colon
+!=========================================================================
+
+{ID Tail}         = {AlphaNumeric} + [_]
+{any}		  = {Whitespace} + {Printable}
+{Literal Char}    = {Any} - ['']
+{CharCmt1}        = {Any} - [%]
+{CharCmt2}        = {Any} - [}]
+
+
+Number		  =  {digit}+
+Identifier        = {Letter}{ID Tail}*
+Literal           = ''   {Literal Char}+    ''
+DeclarationCode   = '%{' ({CharCmt1} | '%' {CharCmt2})* '%}'
+Action            = '{}'	! tokenizer makes it into { sourcecode }
+LBrace		  = '{'
+
+Comment Start = '/*'
+Comment End   = '*/'
+Comment Line  = '//'
+
+Whitespace = ({whitespace})+
+
+! =========================================================================
+
+     
+<YACC Grammar> ::= <Tokens> '%%' <Rules> <End Marker Opt>
+                                 
+
+<Tokens>   ::= <Tokens> <Token>
+             | 
+                      
+<Token>    ::= '%start'     Identifier  
+             | '%union'     Action
+             | '%expect'    Number
+             | '%token'    <Union Name Opt>  <Symbols>
+             | '%left'     <Union Name Opt>  <Symbols>
+             | '%right'    <Union Name Opt>  <Symbols>
+             | '%binary'   <Union Name Opt>  <Symbols>
+             | '%nonassoc' <Union Name Opt>  <Symbols>       
+             | '%type'     <Union Name Opt>  <Symbols>
+             | DeclarationCode          
+
+
+<End Marker Opt>  ::= '%%' 
+                    | 
+
+<Union Name Opt>  ::= '<' Identifier '>'
+                    | 
+
+! ============================================================================
+
+<Rules> ::= <Rules> <Rule> 
+          |
+
+
+<Rule> 		 ::= <RuleHead> <RuleBody> ';'
+ 		   | <RuleHead> <RuleBody> 
+
+
+<RuleHead>	 ::= RuleName ':' 
+		   | RuleName ':' <ItemList>
+		   
+<RuleBody>	 ::= <RuleBody> <RuleOpt>
+		   | <RuleOpt>
+		   |
+
+<RuleOpt>        ::= '|' <ItemList> 
+		   | '|' 
+
+<ItemList>       ::= <ItemList> <Item> 
+                   | <Item>                   
+                
+<Item>           ::= <Symbol>
+                   | '%prec' <Symbol>
+                   | '='     <Symbol>
+                   |  Action
+                
+<Symbols>  ::= <Symbols> <Symbol>
+             | <Symbols> ',' <Symbol>
+             | <Symbol>
+
+<Symbol>       ::= Identifier 
+                 | Literal          
+

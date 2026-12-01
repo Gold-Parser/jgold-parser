@@ -1,0 +1,46 @@
+"Name" = 'Indentation Example'
+"Version" = '1.0'
+"Start Symbol" = <Program>
+
+! --------------------------------
+! Virtual terminals
+! --------------------------------
+
+IndentIncrease @= { Source = Virtual }
+IndentDecrease @= { Source = Virtual }
+
+! --------------------------------
+! Terminals
+! --------------------------------
+
+If = 'if'
+Then = 'then'
+Print = 'print'
+
+Identifier = {Letter}{AlphaNumeric}*
+String = '"' {Printable}* '"'
+
+Colon = ':'
+NewLine = {CR}{LF}|{CR}|{LF}
+
+{WS} = {Whitespace} - {CR} - {LF}
+Whitespace = {WS}+
+
+! --------------------------------
+! Grammar
+! --------------------------------
+
+<Program> ::= <Statements>
+
+<Statements> ::= <Statement>
+               | <Statements> <Statement>
+
+<Statement> ::= <PrintStatement>
+              | <IfStatement>
+
+<PrintStatement> ::= Print String NewLine
+
+<IfStatement> ::= If Identifier Then Colon NewLine
+                  IndentIncrease
+                  <Statements>
+                  IndentDecrease

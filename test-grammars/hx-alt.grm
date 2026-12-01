@@ -1,0 +1,426 @@
+!***************************************************************
+
+Alternate GOLD Grammar for Haxe (http://haxe.org) v1.0
+by Nick Sabalausky
+
+All documentation and license info for this is in the file 'hx.grm'.
+
+This 'hx-alt.grm' file is an alternative to the grammar in 'hx.grm'. The
+difference is that this version eliminates these two restrictions:
+
+-----------------------------------
+4. Spaces (These two restrictions *can* be relaxed. See below for details):
+   4.1. The closing angle-brackets on nested type parameters must be separated
+        by spaces.
+
+        /*Haxe:*/ Array<Array<Int>>
+        /*This:*/ Array<Array<Int> >
+
+   4.2. Whitespace is not permitted within the right-shift operators.
+   
+        /*Haxe:*/ x = a > > 3; y = b > > > 3;
+        /*This:*/ x = a >> 3;  y = b >>> 3;
+-----------------------------------
+
+But, there is a tradeoff:
+
+-----------------------------------
+With 'hx-alt.grm', the comparison, bitwise and shift operators will be parsed
+at the *same* order-of-operation priority. So, in your own semantic code
+(ie, after you've used a GOLD engine such as Goldie to parse), you must make
+sure to enforce the proper compare/bitwise/shift order-of-operations yourself.
+   
+For reference: Shift must bind tightest, bitwise binds next, and comparisons
+must bind loosest.
+-----------------------------------
+
+See the file 'hx.grm' for further documentation on this Haxe grammar.
+  
+***************************************************************!
+
+"Name"    = 'Haxe Grammar - Alternate'
+"Author"  = 'Nick Sabalausky, https://www.semitwist.com/articles/contact/form/contact-us'
+"Version" = '1.0'
+"About"   = 'Alternate Grammar for Haxe (http://haxe.org), Licensed under The zlib/libpng License'
+
+"Start Symbol" = <Module>
+"Case Sensitive" = 'True'
+
+! ------------------------------------------------- Sets
+
+{ID Head}       = {Letter} + [_]
+{ID Tail}       = {AlphaNumeric} + [_]
+{String Char A} = {ANSI Printable} - ["\]
+{String Char B} = {ANSI Printable} - [''\]
+{Regex Char}    = {ANSI Printable} - [/]
+{Hex Number}    = {Number} + [ABCDEF] + [abcdef]
+
+! ------------------------------------------------- Terminals
+
+Ident    = {ID Head}{ID Tail}*
+StrLit   = '"' ( {String Char A} | '\' {ANSI Printable} )* '"' | '' ( {String Char B} | '\' {ANSI Printable} )* ''
+RegexLit = '~/' ({Regex Char} | '\' {ANSI Printable} )* '/' ('i'|'g'|'m'|'s')*
+DecLit   = ({Number}* '.'? | {Number}+ ('e'('-')?)?) {Number}+
+HexLit   = '0x' {Hex Number}+
+BoolLit  = 'true' | 'false'
+
+Comment Start = '/*'
+Comment End   = '*/'
+Comment Line  = '//'
+
+! ------------------------------------------------- Rules
+
+<Module>            ::= <Package> <TopLevelList>
+                    |   <TopLevelList>
+
+<TopLevelList>      ::= <TopLevelList> <TopLevel>
+                    |
+
+<TopLevel>          ::= <Import>
+                    |   <PP>
+                    |   <TopLevelDecl>
+
+<Package>           ::= 'package' <DotIdent> ';'
+
+<Import>            ::= 'import' <DotIdent> ';'
+
+! -------- Basics
+                    
+<Access>            ::= 'public'
+                    |   'private'
+
+<DeclAttr>          ::= 'static'
+                    |   'inline'
+                    |   'dynamic'
+                    |   'override'
+                    |   <Access>
+
+<DeclAttrList>      ::= <DeclAttrList> <DeclAttr> 
+                    |   <DeclAttr>
+
+! NOTE: Though these terms are often used interchangeably,
+!        their technical meanings are:
+!           "Parameter": Used in function declarations.
+!           "Argument":  Used in function calls.
+
+<ParamListOpt>      ::= <ParamList>
+                    |
+
+<ParamList>         ::= <Param> ',' <ParamList>
+                    |   <Param>
+
+<Param>             ::= Ident <TypeTagOpt> <VarInitOpt>
+                    |   '?' Ident <TypeTagOpt> <VarInitOpt>
+
+<DotIdent>          ::= <DotIdent> '.' Ident
+                    |   Ident
+
+<AssignOp>          ::= '='
+                    |   '+='
+                    |   '-='
+                    |   '*='
+                    |   '/='
+                    |   '%='
+                    |   '&='
+                    |   '|='
+                    |   '^='
+                    |   '<<='
+                    |   '>>='
+                    |   '>>>='
+
+<FuncLit>           ::= 'function' '(' <ParamListOpt> ')' <TypeTagOpt> <BlockStmt>
+<ArrayLit>          ::= '[' <ExprListOpt> ']'
+
+! -------- Preprocessor
+! Not actually implemented as a preprocessor though.
+! See "Limitations, 5." for more detailed information.
+
+<PP>                ::= <PPIf>
+                    |   <PPElseIf>
+                    |   <PPElse>
+                    |   <PPEnd>
+                    |   <PPError>
+
+<PPIf>              ::= '#if' Ident
+                    |   '#if' '!' Ident
+
+<PPElseIf>          ::= '#elseif' Ident
+                    |   '#elseif' '!' Ident
+
+<PPElse>            ::= '#else'
+<PPEnd>             ::= '#end'
+<PPError>           ::= '#error'
+
+! -------- Types
+
+<TypeTag>           ::= ':' <FuncType>
+
+<TypeTagOpt>        ::= <TypeTag>
+                    |
+
+<TypeList>          ::= <FuncType> ',' <TypeList>
+                    |   <TypeConstraint> ',' <TypeList>
+                    |   <FuncType>
+                    |   <TypeConstraint>
+
+<FuncType>          ::= <FuncType> '->' <Type>
+                    |   <Type>
+
+<Type>              ::= <Type> <TypeParam>
+                    |   <AnonType>
+                    |   <DotIdent>
+
+<TypeParam>         ::= '<' <TypeList> '>'
+
+<TypeParamOpt>      ::= <TypeParam>
+                    |
+
+<TypeConstraint>    ::= Ident ':' '(' <TypeList> ')'
+
+! -------- Statements
+
+<Stmt>              ::= <ThenNotOkStmt>
+                    |   <ThenOkStmt>
+
+<ThenNotOkStmt>     ::= 'untyped' <ThenNotOkStmt>
+                    |   <VarDecl>
+                    |   <IfStmt>
+                    |   <ForStmt>
+                    |   <WhileStmt>
+
+<ThenOkStmt>        ::= 'untyped' <ThenOkStmt>
+                    |   <BlockStmt>
+                    |   <BlockStmt> ';'
+                    |   <Expr> ';'
+                    |   <ReturnStmt>
+                    |   <BreakStmt>
+                    |   <ContinueStmt>
+                    |   <CaseStmt>
+                    |   <DefaultStmt>
+                    |   <SwitchStmt>
+                    |   <ThrowStmt>
+                    |   <TryStmt>
+                    |   <PP>
+
+<BlockStmt>         ::= '{' <StmtList> '}'
+
+<StmtList>          ::= <Stmt> <StmtList>
+                    |   <Stmt> ';' <StmtList>
+                    |
+
+<IfStmt>            ::= 'if' '(' <Expr> ')' <Stmt>
+                    |   'if' '(' <Expr> ')' <ThenStmt>   'else' <Stmt>
+                    |   'if' '(' <Expr> ')' <ThenOkStmt> 'else' <Stmt>
+
+<ThenStmt>          ::= 'if' '(' <Expr> ')' <ThenStmt>   'else' <ThenStmt>
+                    |   'if' '(' <Expr> ')' <ThenOkStmt> 'else' <ThenStmt>
+                    |   'if' '(' <Expr> ')' <ThenStmt>   'else' <ThenOkStmt>
+                    |   'if' '(' <Expr> ')' <ThenOkStmt> 'else' <ThenOkStmt>
+
+<ForStmt>           ::= 'for' '(' <Expr> 'in' <Expr> ')' <Stmt>
+
+<WhileStmt>         ::= 'while' '(' <Expr> ')' <Stmt>
+                    |   'do' <Stmt> 'while' '(' <Expr> ')'
+
+<ReturnStmt>        ::= 'return' ';'
+                    |   'return' <Expr> ';'
+
+<BreakStmt>         ::= 'break' ';'
+<ContinueStmt>      ::= 'continue' ';'
+
+<CaseStmt>          ::= 'case' <ExprList> ':'
+<DefaultStmt>       ::= 'default' ':'
+
+<SwitchStmt>        ::= 'switch' '(' <Expr> ')' <BlockStmt>
+
+<ThrowStmt>         ::= 'throw' <Expr> ';'
+
+<TryStmt>           ::= 'try' <BlockStmt> <CatchStmtList>
+
+<CatchStmtList>     ::= <CatchStmt> <CatchStmtList>
+                    |
+
+<CatchStmt>         ::= 'catch' '(' <Param> ')' <BlockStmt>
+
+! -------- Expressions
+
+<ExprListOpt>       ::= <ExprList>
+                    |
+
+<ExprList>          ::= <ExprList> ',' <Expr>
+                    |   <Expr>
+
+<Expr>              ::= <AssignExpr>
+
+<AssignExpr>        ::= <IterExpr> <AssignOp> <AssignExpr>
+                    |   <IterExpr>
+
+<IterExpr>          ::= <TernaryExpr> '...' <TernaryExpr>
+                    |   <TernaryExpr>
+
+<TernaryExpr>       ::= <LogicOrExpr> '?' <Expr> ':' <TernaryExpr>
+                    |   <LogicOrExpr>
+
+<LogicOrExpr>       ::= <LogicOrExpr> '||' <LogicAndExpr>
+                    |   <LogicAndExpr>
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!This section differs from 'hx.grm'
+
+<LogicAndExpr>      ::= <LogicAndExpr> '&&' <CmpBitShiftExpr>
+                    |   <CmpBitShiftExpr>
+
+<CmpBitShiftExpr>   ::= <CmpBitShiftExpr> '==' <AddExpr>
+                    |   <CmpBitShiftExpr> '!=' <AddExpr>
+                    |   <CmpBitShiftExpr> '>=' <AddExpr>
+                    |   <CmpBitShiftExpr> '<=' <AddExpr>
+                    |   <CmpBitShiftExpr> '>'  <AddExpr>
+                    |   <CmpBitShiftExpr> '<'  <AddExpr>
+                    |   <CmpBitShiftExpr> '|'  <AddExpr>
+                    |   <CmpBitShiftExpr> '&'  <AddExpr>
+                    |   <CmpBitShiftExpr> '^'  <AddExpr>
+                    |   <CmpBitShiftExpr> '<<'        <AddExpr>
+                    |   <CmpBitShiftExpr> '>' '>'     <AddExpr>
+                    |   <CmpBitShiftExpr> '>' '>' '>' <AddExpr>
+                    |   <AddExpr>
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+<AddExpr>           ::= <AddExpr> '+' <MultExpr>
+                    |   <AddExpr> '-' <MultExpr>
+                    |   <MultExpr>
+
+<MultExpr>          ::= <MultExpr> '*' <PrefixExpr>
+                    |   <MultExpr> '/' <PrefixExpr>
+                    |   <MultExpr> '%' <PrefixExpr>
+                    |   <PrefixExpr>
+
+<PrefixExpr>        ::= '-' <PrefixExpr>
+                    |   '--' <PrefixExpr>
+                    |   '++' <PrefixExpr>
+                    |   '!' <PrefixExpr>
+                    |   '~' <PrefixExpr>
+                    |   <NewExpr>
+                    |   <Cast>
+                    |   <SuffixExpr> 
+
+<SuffixExpr>        ::= <SuffixExpr> '(' <ExprListOpt> ')'
+                    |   <SuffixExpr> '.' Ident
+                    |   <SuffixExpr> '[' <Expr> ']'
+                    |   <SuffixExpr> '++'
+                    |   <SuffixExpr> '--'
+                    |   <Value>
+
+<Value>             ::= DecLit
+                    |   HexLit
+                    |   BoolLit
+                    |   StrLit
+                    |   RegexLit
+                    |   <FuncLit>
+                    |   <ArrayLit>
+                    |   <ObjLit>
+                    |   'null'
+                    |   Ident
+                    |   '(' <Expr> ')'
+                    |   '(' <Stmt> ')'
+
+<NewExpr>           ::= 'new' <Type> '(' <ExprListOpt> ')'
+
+<Cast>              ::= 'cast' '(' <Expr> ',' <FuncType> ')'
+                    |   'cast' '(' <Expr> ')'
+
+! -------- Declarations
+
+<TopLevelDecl>      ::= <ClassDecl>
+                    |   <InterfaceDecl>
+                    |   <EnumDecl>
+                    |   <TypedefDecl>
+
+<EnumDecl>          ::= 'enum' Ident <TypeParamOpt> '{' <EnumBody> '}'
+
+<EnumBody>          ::= <EnumValueDecl> <EnumBody>
+                    |   <EnumValueDecl>
+
+<EnumValueDecl>     ::= Ident '(' <ParamListOpt> ')' ';'
+                    |   Ident ';'
+                    |   <PP>
+
+<VarDeclList>       ::= <VarDecl> <VarDeclList>
+
+<VarDecl>           ::= <DeclAttrList> 'var' <VarDeclPartList> ';'
+                    |   'var' <VarDeclPartList> ';'
+
+<VarDeclPartList>   ::= <VarDeclPartList> ',' <VarDeclPart>
+                    |   <VarDeclPart>
+
+<VarDeclPart>       ::= Ident <PropDeclOpt> <TypeTagOpt> <VarInitOpt>
+
+<PropDecl>          ::= '(' <PropAccessor> ',' <PropAccessor> ')'
+
+<PropAccessor>      ::= Ident
+                    |   'null'
+                    |   'default'
+                    |   'dynamic'
+
+<PropDeclOpt>       ::= <PropDecl>
+                    |
+
+<VarInitOpt>        ::= <VarInit>
+                    |
+
+<VarInit>           ::= '=' <Expr>
+
+<FuncDecl>          ::= <DeclAttrList> 'function' 'new' '(' <ParamListOpt> ')' <TypeTagOpt> <BlockStmt>
+                    |   <DeclAttrList> 'function' Ident <TypeParamOpt> '(' <ParamListOpt> ')' <TypeTagOpt> <BlockStmt>
+                    |   'function' 'new' '(' <ParamListOpt> ')' <TypeTagOpt> <BlockStmt>
+                    |   'function' Ident <TypeParamOpt> '(' <ParamListOpt> ')' <TypeTagOpt> <BlockStmt>
+<FuncProtoDecl>     ::= <DeclAttrList> 'function' 'new' '(' <ParamListOpt> ')' <TypeTagOpt> ';'
+                    |   <DeclAttrList> 'function' Ident <TypeParamOpt> '(' <ParamListOpt> ')' <TypeTagOpt> ';'
+                    |   'function' 'new' '(' <ParamListOpt> ')' <TypeTagOpt> ';'
+                    |   'function' Ident <TypeParamOpt> '(' <ParamListOpt> ')' <TypeTagOpt> ';'
+
+<ClassDecl>         ::= 'class' Ident <TypeParamOpt> <InheritListOpt> '{' <ClassBody> '}'
+
+<ClassBody>         ::= <VarDecl> <ClassBody>
+                    |   <FuncDecl> <ClassBody>
+                    |   <PP> <ClassBody>
+                    |
+
+<InterfaceDecl>     ::= 'interface' <Type> <InheritListOpt> '{' <InterfaceBody> '}'
+
+<InterfaceBody>     ::= <VarDecl> <InterfaceBody>
+                    |   <FuncProtoDecl> <InterfaceBody>
+                    |   <PP> <InterfaceBody>
+                    |
+
+<InheritListOpt>    ::= <InheritList>
+                    |
+
+<InheritList>       ::= <InheritList> ',' <Inherit>
+                    |   <Inherit>
+
+<Inherit>           ::= 'extends' <Type>
+                    |   'implements' <Type>
+
+<TypedefDecl>       ::= 'typedef' Ident '=' <FuncType>
+
+<TypeExtend>        ::= '>' <FuncType> ','
+
+<AnonType>          ::= '{' '}'
+                    |   '{' <AnonTypeFieldList> '}'
+                    |   '{' <VarDeclList> '}'
+                    |   '{' <TypeExtend> '}'
+                    |   '{' <TypeExtend> <AnonTypeFieldList> '}'
+                    |   '{' <TypeExtend> <VarDeclList> '}'
+
+<AnonTypeFieldList> ::= <AnonTypeFieldList> ',' <AnonTypeField>
+                    |   <AnonTypeField>
+
+<AnonTypeField>     ::= Ident ':' <FuncType>
+
+<ObjLit>            ::= '{' <ObjLitElemList> '}'
+
+<ObjLitElemList>    ::= <ObjLitElemList> ',' <ObjLitElem>
+                    |   <ObjLitElem>
+
+<ObjLitElem>        ::= Ident ':' <Expr>

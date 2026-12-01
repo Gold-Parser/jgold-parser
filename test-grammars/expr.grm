@@ -1,0 +1,29 @@
+"Name"    = 'Haxe Preprocessor Conditional Expression Grammar'
+"Author"  = 'Nick Sabalausky, http://www.semitwist.com/contact.html'
+"Version" = '0.1'
+"About"   = 'Haxe Preprocessor Conditional Expression Grammar'
+
+"Start Symbol" = <ValExpr>
+"Case Sensitive" = 'True'
+
+! ------------------------------------------------- Sets
+
+{ID Head}       = {Letter} + [_]
+{ID Tail}       = {AlphaNumeric} + [_]
+
+! ------------------------------------------------- Terminals
+
+Ident      = {ID Head}{ID Tail}*
+
+! ------------------------------------------------- Rules
+
+<OrExpr>   ::= <OrExpr> '||' <AndExpr>
+           |   <AndExpr>
+
+<AndExpr>  ::= <AndExpr> '&&' <ValExpr>
+           |   <ValExpr>
+
+<ValExpr>  ::= '!' Ident
+           |   Ident
+		   |   '!' '(' <OrExpr> ')'
+		   |   '(' <OrExpr> ')'

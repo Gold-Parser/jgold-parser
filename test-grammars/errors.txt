@@ -1,0 +1,294 @@
+"test-grammars\Appel-Grammar-3.15.grm"
+OK 
+Must specify only one grammar file.
+Run with --help to see usage.
+"========================================"
+
+OK 
+"test-grammars\Appel - Grammar 3.30.grm"
+Must specify only one grammar file.
+Run with --help to see usage.
+"========================================"
+"test-grammars\bnf.grm"
+
+Gold 34 OK
+
+error: Ambiguous terminals: 'Whitespace' 'ZeichenKette'
+ --> test-grammars\bnf.grm:1:1
+ 
+1 Error(s), 33 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+Ok - With Gold
+"test-grammars\COBOL 85.grm"
+Must specify only one grammar file.
+Run with --help to see usage.
+
+Exception in thread "main" java.lang.NullPointerException: Cannot invoke "com.github.rnapoles.jgoldie.grmc.ast.TerminalDef.id()" because the return value of "com.github.rnapoles.jgoldie.grmc.ast.NameTable.get(String)" is null
+        at com.github.rnapoles.jgoldie.grmc.SymbolTables.assignRules(SymbolTables.java:153)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.lambda$compile$3(GrammarCompiler.java:73)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.lambda$timed$12(GrammarCompiler.java:166)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.timed(GrammarCompiler.java:156)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.timed(GrammarCompiler.java:165)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.compile(GrammarCompiler.java:73)
+        at com.github.rnapoles.jgoldie.tools.GrmcCommand.run(GrmcCommand.java:135)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.run(GoldieCli.java:41)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.main(GoldieCli.java:58)
+
+"========================================"
+"test-grammars\Commodore-BASIC.grm"
+OK
+4 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\cs.grm"
+Fail with EOF and Arsène
+3 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\D7Grammar.grm"
+Gold Ok
+Exception in thread "main" java.lang.IndexOutOfBoundsException: Index -1 out of bounds for length 1
+        at java.base/jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:100)
+        at java.base/jdk.internal.util.Preconditions.outOfBoundsCheckIndex(Preconditions.java:106)
+        at java.base/jdk.internal.util.Preconditions.checkIndex(Preconditions.java:302)
+        at java.base/java.util.Objects.checkIndex(Objects.java:365)
+        at java.base/java.util.ArrayList.get(ArrayList.java:428)
+        at com.github.rnapoles.jgoldie.grmc.lalr.ConflictExplainer.shiftFrom(ConflictExplainer.java:208)
+        at com.github.rnapoles.jgoldie.grmc.lalr.ConflictExplainer.shiftReadings(ConflictExplainer.java:196)
+        at com.github.rnapoles.jgoldie.grmc.lalr.ConflictExplainer.shiftReduce(ConflictExplainer.java:57)
+        at com.github.rnapoles.jgoldie.grmc.lalr.LalrGenerator$Conflicts.lambda$report$3(LalrGenerator.java:329)
+        at java.base/java.util.TreeMap.forEach(TreeMap.java:1320)
+        at com.github.rnapoles.jgoldie.grmc.lalr.LalrGenerator$Conflicts.report(LalrGenerator.java:317)
+        at com.github.rnapoles.jgoldie.grmc.lalr.LalrGenerator.generate(LalrGenerator.java:122)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.lambda$compile$8(GrammarCompiler.java:86)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.timed(GrammarCompiler.java:156)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.compile(GrammarCompiler.java:82)
+        at com.github.rnapoles.jgoldie.tools.GrmcCommand.run(GrmcCommand.java:135)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.run(GoldieCli.java:41)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.main(GoldieCli.java:58)
+"========================================"
+"test-grammars\D7Grammar1.2.grm"
+OK Fail - Gold 5.2
+3 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\decima.grm"
+
+Gold 3.4.4 Fail too
+Error in gramática and aritméticas
+
+4 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\GOLD Gramma.grm"
+Must specify only one grammar file.
+Run with --help to see usage.
+"========================================"
+"test-grammars\GOLD Meta-Language (2.6.0).grm"
+Must specify only one grammar file.
+Run with --help to see usage.
+"========================================"
+"test-grammars\GOLD Meta-Language (5.2.0).grm"
+Must specify only one grammar file.
+Run with --help to see usage.
+"========================================"
+"test-grammars\GoldRuleDeclaration.grm"
+Not Handle "Arsène"
+2 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\group.grm"
+5 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\io.grm"
+test-grammars\io.grm(33:5): Invalid UTF Sequence
+"========================================"
+"test-grammars\JavaScript.grm"
+
+Exception in thread "main" java.lang.IndexOutOfBoundsException: Index -4 out of bounds for length 1
+        at java.base/jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:100)
+        at java.base/jdk.internal.util.Preconditions.outOfBoundsCheckIndex(Preconditions.java:106)
+        at java.base/jdk.internal.util.Preconditions.checkIndex(Preconditions.java:302)
+        at java.base/java.util.Objects.checkIndex(Objects.java:365)
+        at java.base/java.util.ArrayList.get(ArrayList.java:428)
+        at com.github.rnapoles.jgoldie.grmc.lalr.ConflictExplainer.shiftFrom(ConflictExplainer.java:208)
+        at com.github.rnapoles.jgoldie.grmc.lalr.ConflictExplainer.shiftReadings(ConflictExplainer.java:196)
+        at com.github.rnapoles.jgoldie.grmc.lalr.ConflictExplainer.shiftReduce(ConflictExplainer.java:57)
+        at com.github.rnapoles.jgoldie.grmc.lalr.LalrGenerator$Conflicts.lambda$report$3(LalrGenerator.java:329)
+        at java.base/java.util.TreeMap.forEach(TreeMap.java:1320)
+        at com.github.rnapoles.jgoldie.grmc.lalr.LalrGenerator$Conflicts.report(LalrGenerator.java:317)
+        at com.github.rnapoles.jgoldie.grmc.lalr.LalrGenerator.generate(LalrGenerator.java:122)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.lambda$compile$8(GrammarCompiler.java:86)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.timed(GrammarCompiler.java:156)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.compile(GrammarCompiler.java:82)
+        at com.github.rnapoles.jgoldie.tools.GrmcCommand.run(GrmcCommand.java:135)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.run(GoldieCli.java:41)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.main(GoldieCli.java:58)
+
+2 Error(s), 2 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\JSON2.grm"
+Not Handle "Arsène"
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\LISP2.grm"
+test-grammars\LISP2.grm(71:16): Invalid UTF Sequence
+"========================================"
+"test-grammars\ModuleStoreSQL.grm"
+Not Handle "Arsène"
+2 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\MySimplePy.grm"
+4 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\pas.grm"
+Gold 3.4.4 Fail too
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\py.grm"
+2 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\Query.grm"
+Gold 3.4.4 Fail too
+2 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\Regular Expressions.grm"
+Must specify only one grammar file.
+Run with --help to see usage.
+"========================================"
+"test-grammars\Simple 2.1.grm"
+Must specify only one grammar file.
+Run with --help to see usage.
+"========================================"
+"test-grammars\Simple 2.grm"
+Must specify only one grammar file.
+Run with --help to see usage.
+"========================================"
+"test-grammars\Simple 31.grm"
+Must specify only one grammar file.
+Run with --help to see usage.
+"========================================"
+"test-grammars\simple.grm"
+Gold 3.4.4 Fail too
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\Simple2.grm"
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\Simple2a.grm"
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\simplelist.grm"
+Gold 3.4.4 Fail too
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\SimplyPy.grm"
+2 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\TestGrammar.grm"
+Not Handle "Arsène"
+2 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\TestUnicode.grm"
+Gold 3.4.4 Fail too
+13 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\tiny.grm"
+Gold 3.4.4 Fail too
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\tsql.grm"
+Arsène && First Line
+3 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\vbscript.grm"
+Exception in thread "main" java.lang.NullPointerException: Cannot invoke "com.github.rnapoles.jgoldie.grmc.ast.TerminalDef.id()" because the return value of "com.github.rnapoles.jgoldie.grmc.ast.NameTable.get(String)" is null
+        at com.github.rnapoles.jgoldie.grmc.SymbolTables.assignRules(SymbolTables.java:153)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.lambda$compile$3(GrammarCompiler.java:73)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.lambda$timed$12(GrammarCompiler.java:166)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.timed(GrammarCompiler.java:156)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.timed(GrammarCompiler.java:165)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.compile(GrammarCompiler.java:73)
+        at com.github.rnapoles.jgoldie.tools.GrmcCommand.run(GrmcCommand.java:135)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.run(GoldieCli.java:41)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.main(GoldieCli.java:58)
+"========================================"
+"test-grammars\visual-basic-net.grm"
+
+Exception in thread "main" java.lang.NullPointerException: Cannot invoke "com.github.rnapoles.jgoldie.grmc.ast.TerminalDef.id()" because the return value of "com.github.rnapoles.jgoldie.grmc.ast.NameTable.get(String)" is null
+        at com.github.rnapoles.jgoldie.grmc.SymbolTables.assignRules(SymbolTables.java:153)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.lambda$compile$3(GrammarCompiler.java:73)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.lambda$timed$12(GrammarCompiler.java:166)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.timed(GrammarCompiler.java:156)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.timed(GrammarCompiler.java:165)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.compile(GrammarCompiler.java:73)
+        at com.github.rnapoles.jgoldie.tools.GrmcCommand.run(GrmcCommand.java:135)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.run(GoldieCli.java:41)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.main(GoldieCli.java:58)
+
+
+"========================================"
+"test-grammars\wscript-like-argument-parser.grm"
+
+Fail with EOF
+
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\xml.grm"
+Fail with EOF
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\xpath.grm"
+
+Fail with EOF and Arsène
+
+4 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+"========================================"
+"test-grammars\xs.grm"
+GOLD - OK
+Exception in thread "main" java.lang.IndexOutOfBoundsException: Index -4 out of bounds for length 1
+        at java.base/jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:100)
+        at java.base/jdk.internal.util.Preconditions.outOfBoundsCheckIndex(Preconditions.java:106)
+        at java.base/jdk.internal.util.Preconditions.checkIndex(Preconditions.java:302)
+        at java.base/java.util.Objects.checkIndex(Objects.java:365)
+        at java.base/java.util.ArrayList.get(ArrayList.java:428)
+        at com.github.rnapoles.jgoldie.grmc.lalr.ConflictExplainer.shiftFrom(ConflictExplainer.java:208)
+        at com.github.rnapoles.jgoldie.grmc.lalr.ConflictExplainer.shiftReadings(ConflictExplainer.java:196)
+        at com.github.rnapoles.jgoldie.grmc.lalr.ConflictExplainer.shiftReduce(ConflictExplainer.java:57)
+        at com.github.rnapoles.jgoldie.grmc.lalr.LalrGenerator$Conflicts.lambda$report$3(LalrGenerator.java:329)
+        at java.base/java.util.TreeMap.forEach(TreeMap.java:1320)
+        at com.github.rnapoles.jgoldie.grmc.lalr.LalrGenerator$Conflicts.report(LalrGenerator.java:317)
+        at com.github.rnapoles.jgoldie.grmc.lalr.LalrGenerator.generate(LalrGenerator.java:122)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.lambda$compile$8(GrammarCompiler.java:86)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.timed(GrammarCompiler.java:156)
+        at com.github.rnapoles.jgoldie.grmc.GrammarCompiler.compile(GrammarCompiler.java:82)
+        at com.github.rnapoles.jgoldie.tools.GrmcCommand.run(GrmcCommand.java:135)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.run(GoldieCli.java:41)
+        at com.github.rnapoles.jgoldie.tools.GoldieCli.main(GoldieCli.java:58)
+"========================================"
+"test-grammars\yacc.grm"
+Unhandle EOF
+1 Error(s), 0 Warning(s)
+Run again with --rich-diagnostics or --text-diagnostics to see them.
+

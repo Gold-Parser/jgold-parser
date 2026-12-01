@@ -1,0 +1,590 @@
+!================================================
+!
+!     FreeBASIC 2 (GOLD Edition) Grammar
+!================================================
+
+"Name"            = 'FreeBASIC Version 2 (GOLD Edition)'
+"Author"          = 'McLovin: Fogell'
+"Version"         = '2.00'
+"About"           = 'A specification for the FreeBASIC language'
+"Case Sensitive"  = False
+"Start Symbol"    = <Program>
+
+
+
+{Hex Digit}      = {Digit} + [abcdefABCDEF]
+{Oct Digit}      = [01234567]
+
+{String Ch}      = {Printable} - ["]
+{Char Ch}        = {Printable} - ['']
+{WS}             = {Whitespace} - {CR} - {LF}
+
+DecLiteral       = [123456789]{digit}*
+HexLiteral       = '&H' {Hex Digit}+ '&'?
+OctLiteral       = '&' {Oct Digit}+ '&'?
+FloatLiteral     = {digit}* '.' {digit}+ ( 'E' [+-]? {Digit}+ )? [FR]?
+                 | {digit}+ 'E' [+-]? {Digit}+  [FR]?
+
+StringLiteral    = '"'( {String Ch} | '\'{Printable} )* '"'
+CharLiteral      = '' ( {Char Ch} | '\'{Printable} )''
+
+Id              = [_]?{Letter}{ID Tail}*    
+{Id Tail}       = {Alphanumeric} + [_]
+
+! ----------------------------------------------------------------- Terminals
+
+NewLine        = {CR} {LF}
+               | {CR}
+               | {LF}
+!               | ':'
+
+
+! Special white space definition. Whitespace is either space or tab, which
+! can be followed by continuation symbol '_' followed by new line character
+Whitespace     = {WS}+
+               | '_' {WS}* {CR}? {LF}?
+
+
+! ===================================================================
+! Comments
+! ===================================================================
+
+! Special comment definitions
+Comment Line   = '' | REM
+Comment Start  = '/'''
+Comment End    = '''/'
+ 
+
+<NL>          ::= NewLine <NL>
+                | NewLine
+
+<NLopt>       ::= <NL>
+                |
+
+<Program>     ::= <NLopt> <GlobalStmtList>
+              
+<GlobalStmt>     ::= <Declare>
+                   | <NameSpace>
+                   | <ConstDecl>
+                   | <SubFunction>
+                   | <Structure>
+                   | <Enumeration>
+                   | <BlockStmt>
+
+<GlobalStmtList> ::= <GlobalStmt> <GlobalStmtList>
+                   |
+
+<MethodStmt>     ::= <ConstDecl>
+                   | <BlockStmt>
+
+<MethodStmtList> ::= <MethodStmt> <MethodStmtList>
+                   |
+
+<BlockStmtList>  ::= <BlockStmt> <BlockStmtList>
+                   |
+
+<BlockStmt>     ::= <VarDecl>
+!                  | <WithStmt>
+!                  | <RedimStmt>
+!                  | <LoopStmt>
+!                  | <ForStmt>
+!                  | <IfStmt>                 
+!                  | <SelectStmt> 
+                  | <InlineStmt> <NL>
+
+<InlineStmt>    ::= <Stm List>
+!                  | <MethodCall>
+                  
+
+! -------------------------------------------------------------------
+! Variable Declaration
+! -------------------------------------------------------------------
+
+<IntLiteral>           ::= IntLiteral
+                         | HexLiteral
+                         | OctLiteral
+
+<VarDimSharedOpt>      ::= 'Shared' 
+                         |                    
+
+<VarDim>               ::= 'Dim'
+                         | 'Static'
+
+<ArrayBounds>          ::= <Expr> ',' <ArrayBounds> 
+                         | <Expr> 'To' <Expr> ',' <ArrayBounds>
+                         | <Expr>
+                         | <Expr> 'To' <Expr> 
+
+<VarName>              ::= ID '(' <ArrayBounds> ')'    ! handle arrays
+                         | ID
+
+<VarNames> ::= <VarName> <VarInit> ',' <VarNames>
+             | <VarName> <DataType> <VarInit> ',' <VarNames>
+             | <VarName> <VarInit>
+             | <VarName> <DataType> <VarInit>
+
+
+! TODO: Need to modify in order to handle initializing UDT's with embedded arrays and arrays of UDT's with embedded arrays
+! { (100,{1,2,3,4,5}) }
+
+<VarInitValueOpt>      ::= ',' <Value> <VarInitValueOpt>
+                         |                 
+
+<VarInitValue>         ::= <Value>
+                         | 'Any'
+                         | '{' <Value> <VarInitValueOpt> '}'
+   
+<VarInit>              ::= '=' <VarInitValue>
+                         | '=>' <VarInitValue>
+                         |                 
+ 
+<VarDecl> ::= <VarDim> <VarDimSharedOpt> <DataType> <VarNames> <NL>   ! Dim Shared As Integer a=1, b=2, c=3
+            | <VarDim> <VarDimSharedOpt> <VarNames> <NL>              ! Dim Shared a As Integer=1, b As String="p", c As Byte=3
+
+
+
+! -------------------------------------------------------------------
+! CONST Declaration
+! -------------------------------------------------------------------
+
+<ConstDecl>            ::= 'Const' <ConstList> <NL>
+
+<ConstList>            ::= ID '=' <Value> ',' <ConstList>
+                         | ID '=' <Value>
+
+
+
+! -------------------------------------------------------------------
+! Parameters
+! -------------------------------------------------------------------
+
+<ParamListOpt>  ::= <ParamList>
+                  |
+
+<ParamList>     ::= '(' <ParamItems> ')'
+                  | '(' ')'
+ 
+<ParamItems>    ::= <ParamItem> ',' <ParamItems>
+                  | <ParamItem>
+
+<ParamStatic>   ::= 'Static'
+                  |              
+
+<ParamItem>     ::= <ParamPassing> ID <DataType> 
+
+
+<ParamPassing>  ::= 'ByVal'
+                  | 'ByRef'
+                  | 'Optional' 
+                  |
+
+
+! -------------------------------------------------------------------
+! Declares (External Procedures)   
+! -------------------------------------------------------------------
+
+<Declare>       ::= 'Declare' 'Sub'      ID <DeclareLib> <DeclareAlias> <ParamListOpt> <NL>
+                  | 'Declare' 'Function' ID <DeclareLib> <DeclareAlias> <ParamListOpt> <DataType> <NL>
+
+<DeclareLib>    ::= 'Lib' StringLiteral
+                  |                         ! allow to be optional
+<DeclareAlias>  ::= 'Alias' StringLiteral
+                  |                         ! allow to be optional
+
+
+
+! -------------------------------------------------------------------
+! Sub/Function Methods
+! -------------------------------------------------------------------
+
+<AccessOpt>             ::= 'Public'
+                          | 'Private'
+                          |               
+
+<SubFunction>           ::= <AccessOpt> 'Sub' ID <ParamListOpt> <ParamStatic> <NL> <MethodStmtList> 'End' 'Sub' <NL>
+                          | <AccessOpt> 'Function' ID <ParamListOpt> <DataType> <ParamStatic> <NL> <MethodStmtList> 'End' 'Function' <NL>
+                
+
+! ------------------------------------------------------------------- 
+! Enumerations
+! ------------------------------------------------------------------- 
+
+<Enumeration>   ::= 'Enum' ID <NL> <EnumList> 'End' 'Enum' <NL>
+                  | 'Enum' ID 'Explicit' <NL> <EnumList> 'End' 'Enum' <NL>
+
+<EnumList>      ::= <EnumItem> <EnumList> 
+                  | 
+                  
+<EnumItem>      ::= ID '=' <IntLiteral> <EnumItemOpt> <NL>
+                  | ID <EnumItemOpt> <NL>
+
+<EnumItemOpt>   ::= ',' ID '=' <IntLiteral> <EnumItemOpt>
+                  | ',' ID <EnumItemOpt>
+                  |                  
+
+
+! -------------------------------------------------------------------
+! Type Structures
+! -------------------------------------------------------------------
+
+<StructurePadding>  ::= 'Field' '=' <IntLiteral>
+                      |                           ! allow to be optional
+
+<Structure>         ::= 'Type' ID <StructurePadding> <NL> <StructureList> 'End' 'Type' <NL>
+
+<StructureList>     ::= <StructureItem> <StructureList>
+                      | 
+
+<StructureItem>     ::= <VarNames> <NL>
+                      | <DataType> <VarNames> <NL>
+                      | <Enumeration>
+
+
+! -------------------------------------------------------------------
+! NameSpace Declaration
+! -------------------------------------------------------------------
+
+<NameSpaceAlias>  ::= 'Alias' StringLiteral
+                    |
+
+<NameSpace>       ::= 'NameSpace' ID <NameSpaceAlias> <NL> <NameSpaceItems> 'End' 'NameSpace' <NL>
+
+<NameSpaceItems>  ::= <NameSpaceItem> <NameSpaceItems>                    
+                    | 
+
+<NameSpaceItem>   ::= <Declare>
+                    | <NameSpace>
+                    | <ConstDecl>
+                    | <VarDecl>
+                    | <SubFunction>
+                    | <Structure>
+                    | <Enumeration>
+
+
+! ===================================================================
+! Function  Declaration
+!! ===================================================================
+!
+!<Func Proto> ::= <Func ID> '(' <Types>  ')' ';'
+!               | <Func ID> '(' <Params> ')' ';'
+!               | <Func ID> '(' ')' ';'
+!
+!<Func Decl>  ::= <Func ID> '(' <Params>  ')' <Block>
+!               | <Func ID> '(' <Id List> ')' <Struct Def> <Block>
+!               | <Func ID> '(' ')' <Block>
+!
+!
+!<Params>     ::= <Param> ',' <Params>
+!               | <Param>
+!               
+!<Param>      ::= const <Type> ID
+!               |       <Type> ID
+!               
+!<Types>      ::= <Type>  ',' <Types>
+!               | <Type> 
+!   
+!<Id List>    ::= Id ',' <Id List>
+!               | Id
+!
+!<Func ID>    ::= <Type> ID
+!               | ID
+
+! ===================================================================
+! Type Declaration
+!! ===================================================================
+!
+!<Typedef Decl> ::= typedef <Type> ID ';'
+!
+!<Struct Decl>  ::= struct Id '{' <Struct Def> '}'  ';' 
+!
+!<Union Decl>   ::= union Id '{' <Struct Def> '}'  ';' 
+!
+!
+!<Struct Def>   ::= <Var Decl> <Struct Def>
+!                 | <Var Decl>
+
+! ===================================================================
+! Variable Declaration
+! ===================================================================
+
+<Var Decl>     ::= <Mod> <Type> <Var> <Var List>  ';'
+                 |       <Type> <Var> <Var List>  ';'
+                 | <Mod>        <Var> <Var List>  ';'
+             
+<Var>      ::= ID <Array>
+             | ID <Array> '=' <Op If> 
+
+<Array>    ::= '[' <Expr> ']'
+             | '[' ']'
+             |
+             
+<Var List> ::=  ',' <Var Item> <Var List>
+             | 
+
+<Var Item> ::= <Pointers> <Var>
+
+             
+<Mod>      ::= extern 
+             | static
+             | register
+             | auto
+             | volatile
+             | const   
+
+! ===================================================================
+! Enumerations
+! ===================================================================
+
+<Enum Decl>    ::= enum Id '{' <Enum Def> '}'  ';'
+ 
+<Enum Def>     ::= <Enum Val> ',' <Enum Def>
+                 | <Enum Val>
+
+<Enum Val>     ::= Id
+                 | Id '=' OctLiteral
+                 | Id '=' HexLiteral
+                 | Id '=' DecLiteral  
+
+
+! -------------------------------------------------------------------
+! Data Types
+! -------------------------------------------------------------------
+
+<Type>     ::= <Base> <Pointers> 
+
+<Base>     ::= <Sign> <Scalar>
+!             | struct Id 
+!             | struct '{' <Struct Def> '}' 
+!             | union Id
+!             | union '{' <Struct Def> '}' 
+!             | enum Id  
+
+
+<Sign>     ::= signed 
+             | unsigned
+             |
+
+<Scalar>   ::= 'Byte'
+            |  'uByte'
+            |  'Short'
+            |  'uShort'
+            |  'Integer'
+            |  'uInteger'
+            |  'Long'
+            |  'LongInt'
+            |  'uLongInt'
+            |  'Single'
+            |  'Double'
+            |  'String'
+            |  'zString'
+            |  'wString'
+            
+
+<Pointers> ::= '*' <Pointers>
+             |
+
+<DataFixedString>      ::= <Scalar> '*' <IntLiteral>
+
+<DataTypePointer>      ::= <Scalar> 'Pointer'
+                        |  <Scalar> 'Ptr'
+
+<DataType> ::= 'As' <Scalar>
+             | 'As' <DataFixedString>
+             | 'As' <DataTypePointer>
+             | 'As' ID
+
+
+! ===================================================================
+! Statements
+! ===================================================================
+
+<Stm>        ::= <Var Decl>
+               | Id ':'                            !Label
+               | if '(' <Expr> ')' <Stm>          
+               | if '(' <Expr> ')' <Then Stm> else <Stm>         
+               | while '(' <Expr> ')' <Stm> 
+               | for '(' <Arg> ';' <Arg> ';' <Arg> ')' <Stm>
+               | <Normal Stm>
+
+<Then Stm>   ::= if '(' <Expr> ')' <Then Stm> else <Then Stm> 
+               | while '(' <Expr> ')' <Then Stm> 
+               | for '(' <Arg> ';' <Arg> ';' <Arg> ')' <Then Stm>
+               | <Normal Stm>
+
+<Normal Stm> ::= do <Stm> while '(' <Expr> ')'
+ !              | switch '(' <Expr> ')' '{' <Case Stms> '}'
+ !              | <Block>
+ !              | <Expr> ';'               
+ !              | goto Id ';'
+ !              | break ';'
+ !              | continue ';'
+ !              | return <Expr> ';'
+ !              | ';'              !Null statement
+
+
+<Arg>       ::= <Expr> 
+              | 
+
+<Case Stms> ::= case <Value> ':' <Stm List> <Case Stms>
+              | default ':' <Stm List>                  
+              |
+
+<Block>     ::= '{' <Stm List> '}' 
+
+<Stm List>  ::=  <Stm> <Stm List> 
+              | 
+
+
+! ===================================================================
+! Here begins the C's 15 levels of operator precedence.
+! ===================================================================
+
+!<Expr>       ::= <Expr> ',' <Op Assign>   
+!               | <Op Assign>
+
+<Expr>       ::= <Op Assign>
+
+<Op Assign>  ::= <Op If> '='   <Op Assign>
+               | <Op If> '+='  <Op Assign>
+               | <Op If> '-='  <Op Assign>
+               | <Op If> '*='  <Op Assign>
+               | <Op If> '/='  <Op Assign>
+               | <Op If> '^='  <Op Assign>
+               | <Op If> '&='  <Op Assign>
+               | <Op If> '|='  <Op Assign>
+               | <Op If> '>>=' <Op Assign>
+               | <Op If> '<<=' <Op Assign>
+               | <Op If>
+
+<Op If>      ::= <Op Or> '?' <Op If> ':' <Op If>
+               | <Op Or>
+
+<Op Or>      ::= <Op Or> '||' <Op And>
+               | <Op And>
+
+<Op And>     ::= <Op And> '&&' <Op BinOR>
+               | <Op BinOR>
+
+<Op BinOR>   ::= <Op BinOr> '|' <Op BinXOR>
+               | <Op BinXOR>
+
+<Op BinXOR>  ::= <Op BinXOR> '^' <Op BinAND>
+               | <Op BinAND>
+
+<Op BinAND>  ::= <Op BinAND> '&' <Op Equate>
+               | <Op Equate>
+
+<Op Equate>  ::= <Op Equate> '==' <Op Compare>
+               | <Op Equate> '!=' <Op Compare>
+               | <Op Compare>
+
+<Op Compare> ::= <Op Compare> '<'  <Op Shift>
+               | <Op Compare> '>'  <Op Shift>
+               | <Op Compare> '<=' <Op Shift>
+               | <Op Compare> '>=' <Op Shift>
+               | <Op Shift>
+
+<Op Shift>   ::= <Op Shift> '<<' <Op Add>
+               | <Op Shift> '>>' <Op Add>
+               | <Op Add>
+
+<Op Add>     ::= <Op Add> '+' <Op Mult>
+               | <Op Add> '-' <Op Mult>
+               | <Op Mult>
+
+<Op Mult>    ::= <Op Mult> '*' <Op Unary>
+               | <Op Mult> '/' <Op Unary>
+               | <Op Mult> '%' <Op Unary>
+               | <Op Unary>
+
+<Op Unary>   ::= '!'    <Op Unary>
+               | '~'    <Op Unary>   
+               | '-'    <Op Unary>
+               | '*'    <Op Unary>
+               | '&'    <Op Unary>               
+               | '++'   <Op Unary>
+               | '--'   <Op Unary>
+               | <Op Pointer> '++'
+               | <Op Pointer> '--'
+               | '(' <Type> ')' <Op Unary>   !CAST
+               | sizeof '(' <Type> ')'
+               | sizeof '(' ID <Pointers> ')'
+               | <Op Pointer>
+
+<Op Pointer> ::= <Op Pointer> '.' <Value>
+               | <Op Pointer> '->' <Value>
+               | <Op Pointer> '[' <Expr> ']'
+               | <Value>
+
+<Value>      ::= OctLiteral
+               | HexLiteral
+               | DecLiteral  
+               | StringLiteral
+               | CharLiteral
+               | FloatLiteral
+               | Id '(' <Expr> ')'
+               | Id '(' ')'          
+
+               | Id
+               | '(' <Expr> ')'
+
+
+
+! ------------------------------------------------------------------- 
+! If Statement
+! -------------------------------------------------------------------
+
+<IfStmt>               ::= 'If' <Expr> 'Then' <NL> <BlockStmtList> <ElseStmtList> 'End' 'If' <NL>
+                         | 'If' <Expr> 'Then' <InlineStmt> <ElseOpt> <EndIfOpt> <NL>
+
+<ElseStmtList>         ::= 'ElseIf' <Expr> 'Then' <NL> <BlockStmtList> <ElseStmtList>
+                         | 'ElseIf' <Expr> 'Then' <InlineStmt> <NL> <ElseStmtList>
+                         | 'Else' <InlineStmt> <NL>
+                         | 'Else' <NL> <BlockStmtList>
+                         |
+
+<ElseOpt>              ::= 'Else' <InlineStmt>
+                         |
+
+<EndIfOpt>             ::= 'End' 'If'
+ 
+
+! ------------------------------------------------------------------- 
+! Loop Statement
+! -------------------------------------------------------------------
+
+<LoopStmt>             ::= 'Do' <LoopType> <Expr> <NL> <BlockStmtList> 'Loop' <NL>
+                         | 'Do' <NL> <BlockStmtList> 'Loop' <LoopType> <Expr> <NL>
+                         | 'Do' <NL> <BlockStmtList> 'Loop' <NL>
+                         | 'While' <Expr> <NL> <BlockStmtList> 'Wend' <NL>
+
+<LoopType>             ::= 'While'
+                         | 'Until'
+
+! ------------------------------------------------------------------- 
+! For Statement
+! -------------------------------------------------------------------
+
+<ForStmt>              ::= 'For' ID '=' <Expr> 'To' <Expr> <StepOpt> <NL> <BlockStmtList> 'Next' <NL>
+                         | 'For' 'Each' ID 'In' <Expr> <NL> <BlockStmtList> 'Next' <NL>
+
+<StepOpt>              ::= 'Step' <Expr>
+                         |
+
+! ------------------------------------------------------------------- 
+! Select Statement
+! -------------------------------------------------------------------
+
+<SelectStmt>           ::= 'Select' 'Case' <Expr> <NL> <CaseStmtList> 'End' 'Select' <NL>
+
+<CaseStmtList>         ::= 'Case' <ExprList> <NLOpt> <BlockStmtList> <CaseStmtList>
+                         | 'Case' 'Else' <NLOpt> <BlockStmtList>
+                         |
+
+<ExprList>             ::= <Expr> ',' <ExprList>
+                         | <Expr>
+
+
+! ------------------------------------------------------------------- 
+! END OF GRAMMAR DEFINITION
+! -------------------------------------------------------------------
