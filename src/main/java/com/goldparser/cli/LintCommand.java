@@ -5,16 +5,13 @@ import com.goldparser.diagnostic.JsonDiagnosticRenderer;
 import com.goldparser.diagnostic.ParseDiagnostics;
 import com.goldparser.diagnostic.TextDiagnosticRenderer;
 import com.goldparser.generator.GrammarCompilationException;
-import com.goldparser.generator.GrammarCompiler;
-import com.goldparser.generator.ShiftOverReduceStrategy;
-import com.goldparser.generator.StrictConflictStrategy;
-import com.goldparser.grammar.GrammarDefinition;
 import com.goldparser.grammar.GrammarSyntaxException;
 import com.goldparser.grammar.MetaLanguageParser;
 import com.goldparser.io.SerializationRegistry;
 import com.goldparser.io.SerializationStrategy;
 import com.goldparser.lint.GrammarLinter;
 import com.goldparser.lint.LintCheck;
+import com.goldparser.lint.SourceLinter;
 import com.goldparser.model.CompiledGrammar;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -132,27 +129,8 @@ public final class LintCommand implements Command {
         return findings.isEmpty() ? ExitCodes.OK : FINDINGS;
     }
 
-    /** Compiles the grammar (settling conflicts in favour of shift, to get a table) and lints it. */
     private static List<Diagnostic> lintSource(String source, Set<LintCheck> skipped) {
-        GrammarDefinition definition = new MetaLanguageParser().parse(source);
-        List<GrammarCompilationException.Problem> conflicts = List.of();
-        CompiledGrammar grammar;
-        try {
-            grammar = compiler(false).compile(definition);
-        } catch (GrammarCompilationException e) {
-            if (e.details().isEmpty() || e.details().stream().anyMatch(p -> p.conflict() == null)) {
-                throw e;
-            }
-            conflicts = e.details();
-            grammar = compiler(true).compile(definition);
-        }
-        return new GrammarLinter(grammar, definition, conflicts, skipped).run();
-    }
-
-    private static GrammarCompiler compiler(boolean lenient) {
-        return GrammarCompiler.builder().requireStartSymbol(true)
-                .conflictStrategy(lenient ? new ShiftOverReduceStrategy() : new StrictConflictStrategy())
-                .build();
+        return SourceLinter.lint(new MetaLanguageParser().parse(source), skipped);
     }
 
     private static int fail(List<Diagnostic> diagnostics, Path input, String source, boolean json, PrintStream err) {

@@ -27,6 +27,7 @@ bin/gold-parser-generator compile samples/dlex.grm --minimize           # merge 
 bin/gold-parser-generator dump calc.cgt|calc.egt [-o calc.txt] [-p] [-n]
 bin/gold-parser-generator lint samples/calc.grm [--skip left-recursion] [--json-diagnostics]
 bin/gold-parser-generator fmt --write samples/*.grm      # format grammars (--check lists those that need it)
+bin/gold-parser-generator lsp [--port 5007] [-v] [--log-dir logs]   # language server for .grm files (see docs/lsp.md)
 bin/gold-parser-generator <command> --help
 ```
 Exit codes: 0 success, 1 failure (bad grammar, conflicts, unreadable file), 2 invalid usage.
@@ -50,6 +51,12 @@ Exit codes: 0 nothing found, 1 findings, 2 usage error, unreadable file or a gra
 The conflict input comes from a search of the canonical LR(1) automaton (`ConflictInput`), so a dangling else is shown as
 `if Id then if Id then Id else`; a conflict that only LALR has (merged lookaheads) is explained with the shortest prefix
 reaching its state, and says so.
+
+### lsp
+
+`lsp [--stdio | --port <n> [--host <name>]] [-v] [--log-file <file> | --log-dir <dir>]` runs a language server for `.grm`
+files: diagnostics, go to definition, find references, rename, completion, quick fixes, hover (rules, FIRST/FOLLOW, set
+contents), outline, workspace symbols, formatting and semantic highlighting. See [docs/lsp.md](docs/lsp.md).
 
 ### fmt
 
@@ -191,8 +198,10 @@ it from the second pass on; a directive before the text, the usual way, behaves 
 | `template.pgt` | the `.pgt` engine (parser, renderer, identifiers) and `PgtToPebbleConverter` |
 | `template.pebble` | the Pebble engine, its data model (`PebbleModel`), and the naming filters |
 | `format` | `GrammarFormatter` (whitespace-only grammar formatter), `TextFile` (encoding and byte-order mark) |
-| `lint` | `GrammarLinter` and its checks, `ConflictInput` (shortest conflicting input), `GrammarFacts` |
-| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `LintCommand`, `FmtCommand`, `DumpCgtCommand`, `DumpEgtCommand`, `SkeletonCommand`, `Pgt2PebbleCommand`, `Arguments` |
+| `lint` | `GrammarLinter` and its checks, `SourceLinter`, `ConflictInput` (shortest conflicting input), `GrammarFacts` |
+| `lsp.json`, `lsp.rpc`, `lsp.transport`, `lsp.log` | dependency-free JSON codec, JSON-RPC connection with `Content-Length` framing, stdio / TCP transports, log sinks |
+| `lsp.analysis`, `lsp.feature`, `lsp.server` | `GrammarIndex` (names found from tokens), `FirstFollow`, `SetEvaluator`; one class per language feature; the server and its handlers |
+| `cli` | `GoldParserGenerator` (main), `Command`, `CommandRegistry`, `CommandLineRunner`, `CompileCommand`, `LintCommand`, `FmtCommand`, `LspCommand`, `DumpCgtCommand`, `DumpEgtCommand`, `SkeletonCommand`, `Pgt2PebbleCommand`, `Arguments` |
 | `demo` | `Main` and `ExpressionEvaluator` |
 
 ## Patterns and principles

@@ -18,6 +18,10 @@ import com.goldparser.engine.ParserErrorRecoveryTest;
 import com.goldparser.engine.TokenSpanTest;
 import com.goldparser.grammar.GrammarErrorPositionTest;
 import com.goldparser.grammar.GrammarMultipleErrorsTest;
+import com.goldparser.lsp.JsonTest;
+import com.goldparser.lsp.LspCommandTest;
+import com.goldparser.lsp.LspFeatureTest;
+import com.goldparser.lsp.LspServerTest;
 
 /** Runs every feature test file. Each file also runs on its own through its own {@code main}. */
 public final class AllTests {
@@ -42,7 +46,11 @@ public final class AllTests {
                 + CompileCommandMissingTokenReportTest.run()
                 + CompileCommandJsonDiagnosticsTest.run()
                 + LintCommandTest.run()
-                + FmtCommandTest.run();
+                + FmtCommandTest.run()
+                + JsonTest.run()
+                + LspFeatureTest.run()
+                + LspServerTest.run()
+                + LspCommandTest.run();
         System.out.println(failures == 0 ? "ALL FEATURE TESTS PASSED" : failures + " FEATURE TEST(S) FAILED");
         MiniTest.exit(failures);
     }

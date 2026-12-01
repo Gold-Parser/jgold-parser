@@ -19,14 +19,25 @@ public final class MetaScanner {
     private boolean first = true;
     private final List<MetaToken> out = new ArrayList<>();
     private final List<GrammarSyntaxException.Problem> problems = new ArrayList<>();
+    private final List<Comment> comments = new ArrayList<>();
+
+    /**
+     * A comment ({@code ! ...} or {@code !* ... *!}); comments are not tokens.
+     *
+     * @param start where the comment starts (inclusive)
+     * @param end   where it ends (exclusive); for a line comment the end of the line, without the line break
+     */
+    public record Comment(Position start, Position end) { }
 
     /**
      * Scanner output.
      *
      * @param tokens   the tokens found; a problem token is simply missing
      * @param problems the lexical problems found (the scanner skips to the next line after each)
+     * @param comments the comments found, in source order (an unterminated block comment is not included)
      */
-    public record Result(List<MetaToken> tokens, List<GrammarSyntaxException.Problem> problems) { }
+    public record Result(List<MetaToken> tokens, List<GrammarSyntaxException.Problem> problems,
+                         List<Comment> comments) { }
 
     private MetaScanner(CharSequence source) {
         this.s = source;
@@ -36,7 +47,7 @@ public final class MetaScanner {
     public static Result scan(CharSequence source) {
         MetaScanner sc = new MetaScanner(source);
         sc.run();
-        return new Result(sc.out, sc.problems);
+        return new Result(sc.out, sc.problems, sc.comments);
     }
 
     private Position positionAt(int offset) {
@@ -166,6 +177,7 @@ public final class MetaScanner {
                 i++;
             }
         }
+        comments.add(new Comment(tokPos, positionAt(i)));
     }
 
     /** Quoted literal; a lone {@code ''} denotes one quote character. */

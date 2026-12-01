@@ -142,32 +142,7 @@ public final class MetaLanguageParser {
     // ----- statement boundaries -----------------------------------------------------------------------
 
     private int statementEnd(int from) {
-        int j = from + 1;
-        while (j < toks.size() && !isStatementStart(j)) {
-            j++;
-        }
-        return j;
-    }
-
-    private boolean isStatementStart(int j) {
-        MetaToken t = toks.get(j);
-        if (!t.firstOnLine()) {
-            return false;
-        }
-        MetaToken next = j + 1 < toks.size() ? toks.get(j + 1) : null;
-        return switch (t.kind()) {
-            case QUOTED, SETREF -> next != null && next.isOp("=");
-            case NONTERM -> next != null && next.isOp("::=");
-            case IDENT -> {
-                int k = j;
-                while (k < toks.size() && toks.get(k).kind() == Kind.IDENT && toks.get(k).line() == t.line()) {
-                    k++;
-                }
-                yield k < toks.size() && toks.get(k).line() == t.line()
-                        && (toks.get(k).isOp("=") || toks.get(k).isOp("@="));
-            }
-            default -> false;
-        };
+        return StatementBoundaries.end(toks, from);
     }
 
     private GrammarSyntaxException err(MetaToken t, String msg) {

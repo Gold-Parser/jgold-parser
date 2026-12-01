@@ -9,6 +9,7 @@ import java.util.Optional;
 /** The GOLD pre-defined character sets ({Letter}, {Digit}, {Printable}, ...). Names are case-insensitive. */
 public final class PredefinedCharSets {
     private static final Map<String, CharSet> SETS = new HashMap<>();
+    private static final java.util.List<String> NAMES = new java.util.ArrayList<>();
 
     static {
         // Constants
@@ -208,6 +209,7 @@ public final class PredefinedCharSets {
     }
 
     private static void put(String name, CharSet set) {
+        NAMES.add(name);
         SETS.put(name.toLowerCase(Locale.ROOT), set);
     }
 
@@ -232,5 +234,10 @@ public final class PredefinedCharSets {
      */
     public static Optional<CharSet> find(String name) {
         return Optional.ofNullable(SETS.get(name.trim().toLowerCase(Locale.ROOT)));
+    }
+
+    /** @return the names of the predefined sets as GOLD spells them, in documentation order */
+    public static java.util.List<String> names() {
+        return java.util.List.copyOf(NAMES);
     }
 }
