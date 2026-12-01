@@ -1,0 +1,11 @@
+"Start Symbol" = <Start>
+
+"Name"         = 'TestUnused'
+!"Strat Symbol" = <Start>
+
+Number = {Digit}+
+Unused = {Letter}+
+Bad    = {#0}
+
+<Start> ::= Number <Continue>
+<Continue> ::= Number
