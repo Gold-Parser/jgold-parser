@@ -1,0 +1,150 @@
+{
+  "name": "gold-grammar",
+  "displayName": "GOLD Grammar (.grm)",
+  "description": "Language support for GOLD Parser grammar files, backed by the gold-parser-generator language server.",
+  "version": "1.0.0",
+  "publisher": "goldparser",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters"
+  ],
+  "keywords": [
+    "gold parser",
+    "grm",
+    "grammar",
+    "bnf",
+    "lalr",
+    "lsp"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onLanguage:grm"
+  ],
+  "scripts": {
+    "package": "vsce package",
+    "check": "node --check src/extension.js && node --check src/serverOptions.js",
+    "test": "node test/serverOptions.test.js"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "grm",
+        "aliases": [
+          "GOLD Grammar",
+          "grm"
+        ],
+        "extensions": [
+          ".grm"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "grm",
+        "scopeName": "source.grm",
+        "path": "./syntaxes/grm.tmLanguage.json"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "grm",
+        "scopes": {
+          "type": [
+            "entity.name.type.grm"
+          ],
+          "enumMember": [
+            "variable.other.enummember.grm"
+          ],
+          "struct": [
+            "entity.name.class.grm"
+          ],
+          "property": [
+            "support.type.property-name.grm"
+          ],
+          "regexp": [
+            "string.regexp.grm"
+          ],
+          "parameter": [
+            "variable.parameter.grm"
+          ]
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "gold.restartServer",
+        "title": "GOLD: Restart Language Server"
+      },
+      {
+        "command": "gold.showServerLog",
+        "title": "GOLD: Show Language Server Log"
+      }
+    ],
+    "configuration": {
+      "title": "GOLD Grammar",
+      "properties": {
+        "gold.server.jarPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path of `gold-parser-generator-1.0.0.jar` (built by `mvn package`; its `lib` folder must be next to it). `${workspaceFolder}` and `~` are expanded. When empty, `target/gold-parser-generator-*.jar` of the workspace folders is used."
+        },
+        "gold.server.javaPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The `java` executable (JDK 21 or later). When empty, `JAVA_HOME/bin/java` is used if `JAVA_HOME` is set, else `java` from the `PATH`."
+        },
+        "gold.server.jvmArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra arguments for the JVM, e.g. `[\"-Xmx512m\"]`."
+        },
+        "gold.server.verbose": {
+          "type": "boolean",
+          "default": false,
+          "description": "Start the server with --verbose: a banner and every message are written to the server log."
+        },
+        "gold.server.logDir": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Directory for the server's own log files (`--log-dir`): one `gold-lsp-<date>-<time>-<pid>.log` per run. `${workspaceFolder}` and `~` are expanded. Empty: no log files."
+        },
+        "gold.server.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra arguments for the `lsp` command, after the ones above."
+        },
+        "gold.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Traces the JSON messages between VS Code and the server in the 'GOLD Grammar' output channel."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.0.0"
+  }
+}

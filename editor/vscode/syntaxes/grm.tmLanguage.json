@@ -1,0 +1,51 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "GOLD Grammar",
+  "scopeName": "source.grm",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#parameter" },
+    { "include": "#nonterminal" },
+    { "include": "#set" },
+    { "include": "#literal" },
+    { "include": "#setliteral" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": {
+      "patterns": [
+        { "name": "comment.block.grm", "begin": "!\\*", "end": "\\*!",
+          "patterns": [{ "include": "#nestedComment" }] },
+        { "name": "comment.line.exclamation.grm", "match": "!.*$" }
+      ]
+    },
+    "nestedComment": {
+      "name": "comment.block.grm", "begin": "!\\*", "end": "\\*!",
+      "patterns": [{ "include": "#nestedComment" }]
+    },
+    "parameter": {
+      "name": "support.type.property-name.grm",
+      "match": "\"[^\"\\n]*\""
+    },
+    "nonterminal": {
+      "name": "entity.name.type.grm",
+      "match": "<[^<>\\n]*>"
+    },
+    "set": {
+      "name": "entity.name.class.grm",
+      "match": "\\{[^{}\\n]*\\}"
+    },
+    "literal": {
+      "name": "string.quoted.single.grm",
+      "match": "'(?:[^'\\n]|'')*'"
+    },
+    "setliteral": {
+      "name": "string.regexp.grm",
+      "match": "\\[[^\\]\\n]*\\]"
+    },
+    "operator": {
+      "name": "keyword.operator.grm",
+      "match": "::=|@=|[=|+\\-*?()]"
+    }
+  }
+}
