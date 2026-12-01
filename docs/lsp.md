@@ -15,6 +15,8 @@
 | Format document | `textDocument/formatting` | The same formatter as `fmt` (see the README); one edit for the whole text, none if already formatted |
 | Syntax highlighting | `textDocument/semanticTokens/full`, `.../range` | Marks every name, literal, operator and comment with a token type; colours are configurable |
 
+How to set it up in an editor, step by step: [lsp-usage.md](lsp-usage.md).
+
 The server needs no dependency besides the JDK (21 or later). Text is synchronised in full; positions are UTF-16 based,
 as LSP says.
 

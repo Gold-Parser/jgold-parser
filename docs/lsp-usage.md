@@ -103,51 +103,25 @@ command `gold-parser-generator lsp`, and in the *Mappings* tab map the file name
 
 ### Visual Studio Code
 
-VS Code needs a small extension to start a server. Create a folder with these two files, then run
-`npm install` in it and open it in VS Code with `F5` (or package it with `vsce package`).
+The repository contains an extension in [`editor/vscode`](../editor/vscode/README.md). Install it:
 
-`package.json`:
+```bash
+cd editor/vscode
+npm install
+npx vsce package
+code --install-extension gold-grammar-1.0.0.vsix
+```
+
+Then set the jar built in step 1 in `settings.json` (or leave it empty when you open the repository folder: the jar in
+`target/` is found automatically):
 
 ```json
-{
-  "name": "gold-grammar",
-  "version": "0.0.1",
-  "engines": { "vscode": "^1.80.0" },
-  "main": "./extension.js",
-  "activationEvents": ["onLanguage:grm"],
-  "contributes": {
-    "languages": [{ "id": "grm", "extensions": [".grm"], "aliases": ["GOLD grammar"] }],
-    "configuration": {
-      "properties": {
-        "gold.server.path": { "type": "string", "default": "gold-parser-generator" },
-        "gold.server.args": { "type": "array", "default": [] }
-      }
-    }
-  },
-  "dependencies": { "vscode-languageclient": "^9.0.1" }
-}
+{ "gold.server.jarPath": "/path/to/gold-parser-generator-1.0.0.jar" }
 ```
 
-`extension.js`:
-
-```js
-const vscode = require("vscode");
-const { LanguageClient } = require("vscode-languageclient/node");
-
-let client;
-exports.activate = () => {
-  const cfg = vscode.workspace.getConfiguration("gold.server");
-  const command = cfg.get("path");
-  const args = ["lsp", ...cfg.get("args")];
-  client = new LanguageClient("gold", "GOLD grammar",
-    { command, args },
-    { documentSelector: [{ language: "grm" }] });
-  client.start();
-};
-exports.deactivate = () => client && client.stop();
-```
-
-To change colours, see [Colours](#5-change-the-colours).
+Other settings: `gold.server.javaPath`, `gold.server.jvmArgs`, `gold.server.verbose`, `gold.server.logDir`,
+`gold.server.args`. Commands: *GOLD: Restart Language Server* and *GOLD: Show Language Server Log*. To change colours,
+see [Colours](#5-change-the-colours).
 
 ### Any other editor
 

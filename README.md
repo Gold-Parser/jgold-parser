@@ -56,7 +56,7 @@ reaching its state, and says so.
 
 `lsp [--stdio | --port <n> [--host <name>]] [-v] [--log-file <file> | --log-dir <dir>]` runs a language server for `.grm`
 files: diagnostics, go to definition, find references, rename, completion, quick fixes, hover (rules, FIRST/FOLLOW, set
-contents), outline, workspace symbols, formatting and semantic highlighting. See [docs/lsp.md](docs/lsp.md).
+contents), outline, workspace symbols, formatting and semantic highlighting. See [docs/lsp.md](docs/lsp.md); a Visual Studio Code extension is in `editor/vscode`.
 
 ### fmt
 
