@@ -67,7 +67,7 @@ public final class MetaLanguageParser {
      */
     public GrammarDefinition parse(Path file) {
         try {
-            return parse(Files.readString(file, StandardCharsets.UTF_8));
+            return parse(com.goldparser.format.TextFile.readSource(file));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

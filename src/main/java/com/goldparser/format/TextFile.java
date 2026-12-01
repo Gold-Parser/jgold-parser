@@ -46,6 +46,33 @@ public record TextFile(String text, Charset charset, byte[] bom) {
         }
     }
 
+    /**
+     * Decodes grammar source the way GOLD reads it: a UTF-8 or UTF-16 byte-order mark selects the encoding and is
+     * dropped; without one the bytes are UTF-8 if valid, otherwise a legacy single-byte code page (Windows-1252).
+     *
+     * @param bytes the file content
+     * @return the text, never failing on invalid UTF-8
+     */
+    public static String decodeSource(byte[] bytes) {
+        if (startsWith(bytes, UTF8_BOM) || startsWith(bytes, LE_BOM) || startsWith(bytes, BE_BOM)) {
+            return decode(bytes).text();
+        }
+        try {
+            return decode(bytes).text();
+        } catch (IllegalArgumentException e) {
+            return new String(bytes, Charset.forName("windows-1252"));
+        }
+    }
+
+    /**
+     * @param file a grammar source file
+     * @return its text, see {@link #decodeSource(byte[])}
+     * @throws java.io.IOException if the file cannot be read
+     */
+    public static String readSource(java.nio.file.Path file) throws java.io.IOException {
+        return decodeSource(java.nio.file.Files.readAllBytes(file));
+    }
+
     /** @return the bytes of {@code newText} in this file's encoding, with its byte-order mark */
     public byte[] encode(String newText) {
         byte[] body = newText.getBytes(charset);

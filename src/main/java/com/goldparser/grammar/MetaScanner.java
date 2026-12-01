@@ -50,6 +50,11 @@ public final class MetaScanner {
         return new Result(sc.out, sc.problems, sc.comments);
     }
 
+    /** Whitespace as GOLD sees it: also the no-break spaces that legacy editors leave in grammar files. */
+    private static boolean isSpace(char c) {
+        return Character.isWhitespace(c) || c == '\u00A0' || c == '\u2007' || c == '\u202F' || c == '\uFEFF';
+    }
+
     private Position positionAt(int offset) {
         return new Position(offset, line, offset - lineStart + 1);
     }
@@ -80,7 +85,7 @@ public final class MetaScanner {
     }
 
     private boolean isIdentChar(char c) {
-        return !Character.isWhitespace(c) && STOPPERS.indexOf(c) < 0;
+        return !isSpace(c) && STOPPERS.indexOf(c) < 0;
     }
 
     private void run() {
@@ -105,7 +110,7 @@ public final class MetaScanner {
             i++;
             lineStart = i;
             first = true;
-        } else if (Character.isWhitespace(c)) {
+        } else if (isSpace(c)) {
             i++;
         } else if (c == '!') {
             comment();

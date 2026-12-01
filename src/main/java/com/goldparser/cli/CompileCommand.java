@@ -114,7 +114,7 @@ public final class CompileCommand implements Command {
 
         boolean json = parsed.flag("--json-diagnostics");
 
-        String source = Files.readString(input, StandardCharsets.UTF_8);
+        String source = com.goldparser.format.TextFile.readSource(input);
         List<Diagnostic> warnings = new ArrayList<>();
         DfaTableBuilder dfaBuilder = new SubsetConstructionDfaBuilder(gold);
         if (parsed.flag("--minimize")) {

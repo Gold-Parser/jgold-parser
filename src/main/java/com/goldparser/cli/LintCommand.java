@@ -102,7 +102,7 @@ public final class LintCommand implements Command {
         List<Diagnostic> findings;
         String source = "";
         if (isSource) {
-            source = Files.readString(input, StandardCharsets.UTF_8);
+            source = com.goldparser.format.TextFile.readSource(input);
             try {
                 findings = lintSource(source, skipped);
             } catch (GrammarSyntaxException e) {
