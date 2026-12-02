@@ -43,7 +43,7 @@ final class ParseRun {
         return languageFiles;
     }
 
-    /** Parses one file and saves its parse tree next to it as {@code <file>.tree}. @return the exit code */
+    /** Parses one file and saves its parse tree next to it as {@code <file>.tree}, or prints it. @return the exit code */
     int parseFile(Path source) throws IOException {
         Optional<Path> languagePath = languageFor(source);
         if (languagePath.isEmpty()) {
@@ -70,14 +70,24 @@ final class ParseRun {
             err.print(DiagnosticOutput.render(diagnostics, source.toString(), text, false));
         }
         if (result instanceof ParseResult.Accepted accepted) {
-            Path saved = Path.of(source + TREE_EXTENSION);
-            Files.writeString(saved, TreePrinter.print(accepted.root()), StandardCharsets.UTF_8);
-            if (!options.json()) {
-                out.println("Wrote " + saved);
-            }
+            deliverTree(accepted, source);
             return ExitCodes.OK;
         }
         return ExitCodes.FAILURE;
+    }
+
+    /** Prints the tree on standard output, or saves it next to the source. */
+    private void deliverTree(ParseResult.Accepted accepted, Path source) throws IOException {
+        String tree = TreePrinter.print(accepted.root());
+        if (options.print()) {
+            out.print(tree);
+            return;
+        }
+        Path saved = Path.of(source + TREE_EXTENSION);
+        Files.writeString(saved, tree, StandardCharsets.UTF_8);
+        if (!options.json()) {
+            out.println("Wrote " + saved);
+        }
     }
 
     /** Checks every file of a folder tree, printing PASS or FAIL for each. @return the exit code */

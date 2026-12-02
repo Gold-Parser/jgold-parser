@@ -11,9 +11,10 @@ import java.util.Optional;
  * @param extension only check files with this extension (folders only), lower case, without the dot
  * @param json      show errors as JSON on standard output instead of text on standard error
  * @param debug     show debug information on standard error
+ * @param print     print the parse tree on standard output instead of saving it
  */
 record ParseOptions(Optional<Path> language, LanguageLocator locator, Optional<String> extension, boolean json,
-                    boolean debug) {
+                    boolean debug, boolean print) {
 
     /** @return the options in {@code parsed} */
     static ParseOptions from(Arguments parsed) {
@@ -23,6 +24,7 @@ record ParseOptions(Optional<Path> language, LanguageLocator locator, Optional<S
                 parsed.value("--ext").map(e -> e.startsWith(".") ? e.substring(1) : e)
                         .map(e -> e.toLowerCase(java.util.Locale.ROOT)),
                 parsed.flag("--json-diagnostics"),
-                parsed.flag("--debug"));
+                parsed.flag("--debug"),
+                parsed.flag("-p", "--print"));
     }
 }

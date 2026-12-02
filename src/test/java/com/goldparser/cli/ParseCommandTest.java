@@ -25,6 +25,14 @@ public final class ParseCommandTest {
             eq(0, r.code());
             check(Files.exists(Path.of(src + ".tree")), "tree saved");
         });
+        t.test("--print shows the tree on stdout and saves no file", () -> {
+            Path grm = CliRun.grammarFile("calc.grm", GRAMMAR);
+            Path src = write(grm, "printed.calc", "1 + 2\n");
+            CliRun r = CliRun.run("parse", src.toString(), "--lang", grm.toString(), "-p");
+            eq(0, r.code());
+            check(r.out().startsWith("<E> ::= "), "tree printed");
+            check(!Files.exists(Path.of(src + ".tree")), "no file");
+        });
         t.test("every error is shown with its source line underlined", () -> {
             Path grm = CliRun.grammarFile("calc.grm", GRAMMAR);
             Path src = write(grm, "bad.calc", "1 + +\n2 $ 3\n");

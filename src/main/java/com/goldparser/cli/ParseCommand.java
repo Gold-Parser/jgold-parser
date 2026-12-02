@@ -12,7 +12,7 @@ import java.util.Set;
 /** {@code parse}: parses a source file, or checks a folder of them, with a language given as tables or grammar. */
 public final class ParseCommand implements Command {
     private static final Set<String> VALUE_OPTIONS = Set.of("-l", "--lang", "--lang-dir", "--ext");
-    private static final Set<String> FLAGS = Set.of("--debug", "--json-diagnostics", "-w", "--watch");
+    private static final Set<String> FLAGS = Set.of("--debug", "--json-diagnostics", "-w", "--watch", "-p", "--print");
 
     private final SerializationRegistry formats;
 
@@ -54,11 +54,12 @@ public final class ParseCommand implements Command {
                 The language may also be a grammar: --lang=lang/calc.grm compiles it on the fly, and any
                 problems in the grammar are reported with the diagnostic options below.
 
-                The parse tree is saved next to the source file as <source-file>.tree.
+                The parse tree is saved next to the source file as <source-file>.tree, unless --print is given.
 
                 --help, /?         Displays this help screen
                 -l, --lang <file>  CGT|EGT or grammar (.grm) file of language (default: "{lang-dir}/{src ext}.cgt|.egt")
                 --lang-dir <dir>   Directory to look for language files in
+                -p, --print        Print the parse tree on the screen instead of saving it to a file
                 --debug            Display debug information
 
                 Errors: all syntax errors found in the file are reported, not only the first. By default
@@ -92,6 +93,9 @@ public final class ParseCommand implements Command {
         }
         if (folder && options.json()) {
             throw new UsageException("--json-diagnostics needs a source file, not a folder");
+        }
+        if (options.print() && options.json()) {
+            throw new UsageException("--print cannot be combined with --json-diagnostics");
         }
         if (!folder && options.extension().isPresent()) {
             throw new UsageException("--ext is for folders");
