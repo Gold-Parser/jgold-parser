@@ -6,7 +6,7 @@
 "Case Sensitive" = False 
 "Start Symbol"   = <Statements>
 
-{String Ch} = {Printable} - [']
+{String Ch} = {Printable} - ['']
 
 Id            = {Letter}{AlphaNumeric}*
 StringLiteral = ''{String Ch}*''

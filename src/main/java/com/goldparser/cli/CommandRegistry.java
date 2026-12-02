@@ -20,6 +20,7 @@ public final class CommandRegistry {
     public static CommandRegistry withDefaults() {
         return new CommandRegistry()
                 .register(new CompileCommand())
+                .register(new CompileAllCommand())
                 .register(new DumpCommand())
                 .register(new InspectCommand())
                 .register(new LintCommand())

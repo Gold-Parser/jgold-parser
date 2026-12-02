@@ -1,5 +1,5 @@
 "Name"    = 'Tiny'
-"Version" = 'Based on Kenneth C. Louden's YACC grammar'
+"Version" = 'Based on Kenneth C. Louden''s YACC grammar'
 "Author"  = 'Kenneth C. Louden'
 "About"   = 'This grammar is used in Compiler Construction: Principles and Practice (ISBN 0-534-93972-4)'
 

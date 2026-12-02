@@ -28,8 +28,8 @@ FloatLiteral     = {digit}* '.' {digit}+ ( 'E' [+-]? {Digit}+ )? [FR]?
 StringLiteral    = '"'( {String Ch} | '\'{Printable} )* '"'
 CharLiteral      = '' ( {Char Ch} | '\'{Printable} )''
 
-Id              = [_]?{Letter}{ID Tail}*    
 {Id Tail}       = {Alphanumeric} + [_]
+Id              = [_]?{Letter}{Id Tail}*    
 
 ! ----------------------------------------------------------------- Terminals
 
@@ -50,6 +50,7 @@ Whitespace     = {WS}+
 ! ===================================================================
 
 ! Special comment definitions
+!Comment Line   = [''] | REM
 Comment Line   = '' | REM
 Comment Start  = '/'''
 Comment End    = '''/'

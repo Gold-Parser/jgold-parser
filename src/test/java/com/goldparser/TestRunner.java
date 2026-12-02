@@ -723,7 +723,7 @@ public final class TestRunner {
             check(bad.err().contains("Unknown tag"), bad.err());
         });
         test("pgt2pebble is listed and has help", () -> {
-            check(cli.apply(new String[0]).err().contains("pgt2pebble   Convert a GOLD program template (.pgt) to a Pebble template"), cli.apply(new String[0]).err());
+            check(cli.apply(new String[0]).err().matches("(?s).*\\n  pgt2pebble +Convert a GOLD program template \\(\\.pgt\\) to a Pebble template\\R.*"), cli.apply(new String[0]).err());
             Cli h = cli.apply(new String[] {"pgt2pebble", "--help"});
             eq(0, h.code());
             check(h.out().contains(".peb") && h.out().contains("--output"), h.out());
@@ -978,12 +978,13 @@ public final class TestRunner {
         });
         test("usage lists dump and the new compile description; help texts", () -> {
             String usage = cli.apply(new String[0]).err();
-            check(usage.contains("compile      Compile a GOLD .grm grammar to a .cgt|.egt file"), usage);
-            check(usage.contains("dump         Dump a CGT|EGT file to human-readable text"), usage);
+            check(usage.matches("(?s).*\\n  compile +Compile a GOLD \\.grm grammar to a \\.cgt\\|\\.egt file\\R.*"), usage);
+            check(usage.matches("(?s).*\\n  dump +Dump a CGT\\|EGT file to human-readable text\\R.*"), usage);
             Cli h = cli.apply(new String[] {"dump", "/?"});
             eq(0, h.code());
             check(h.out().contains("--no-filename") && h.out().contains("--print") && h.out().contains("--out <filename>"), h.out());
             check(cli.apply(new String[] {"compile", "--help"}).out().contains("--format"), "compile help");
+            check(usage.matches("(?s).*\\n  compile-all +Compile every .*"), usage);
         });
 
         System.out.println("GOLD identifier rules (from ProgramTemplate.cs)");
