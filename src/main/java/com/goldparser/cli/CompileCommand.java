@@ -1,9 +1,8 @@
 package com.goldparser.cli;
 
 import com.goldparser.diagnostic.Diagnostic;
-import com.goldparser.diagnostic.JsonDiagnosticRenderer;
+import com.goldparser.diagnostic.DiagnosticOutput;
 import com.goldparser.diagnostic.ParseDiagnostics;
-import com.goldparser.diagnostic.TextDiagnosticRenderer;
 import com.goldparser.generator.ConflictResolutionStrategy;
 import com.goldparser.generator.GenerationListener;
 import com.goldparser.generator.DfaTableBuilder;
@@ -160,13 +159,8 @@ public final class CompileCommand implements Command {
     /** Prints diagnostics to {@code err}: underlined source text, or one line of JSON. */
     private static void report(List<Diagnostic> diagnostics, Path input, String source, boolean json,
                                PrintStream err) {
-        if (diagnostics.isEmpty()) {
-            return;
-        }
-        if (json) {
-            err.println(new JsonDiagnosticRenderer(input.toString()).render(diagnostics));
-        } else {
-            err.print(new TextDiagnosticRenderer(input.toString(), source).render(diagnostics));
+        if (!diagnostics.isEmpty()) {
+            err.print(DiagnosticOutput.render(diagnostics, input.toString(), source, json));
         }
     }
 

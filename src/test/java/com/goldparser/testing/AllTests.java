@@ -4,6 +4,7 @@ import com.goldparser.cli.CompileCommandJsonDiagnosticsTest;
 import com.goldparser.cli.FmtCommandTest;
 import com.goldparser.cli.LintCommandTest;
 import com.goldparser.cli.CompileCommandErrorReportTest;
+import com.goldparser.cli.ParseCommandTest;
 import com.goldparser.format.TextFileSourceTest;
 import com.goldparser.cli.CompileCommandMultipleErrorsTest;
 import com.goldparser.cli.CompileCommandConflictReportTest;
@@ -41,6 +42,7 @@ public final class AllTests {
                 + GrammarErrorPositionTest.run()
                 + GrammarMultipleErrorsTest.run()
                 + CompileCommandErrorReportTest.run()
+                + ParseCommandTest.run()
                 + TextFileSourceTest.run()
                 + CompileCommandMultipleErrorsTest.run()
                 + CompileCommandConflictReportTest.run()
