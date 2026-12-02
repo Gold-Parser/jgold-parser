@@ -7,7 +7,11 @@ import com.goldparser.generator.ConflictResolutionStrategy;
 import com.goldparser.generator.GenerationListener;
 import com.goldparser.generator.DfaTableBuilder;
 import com.goldparser.generator.GrammarCompilationException;
+import com.goldparser.dot.LalrDot;
+import com.goldparser.dot.LexerDot;
 import com.goldparser.generator.GrammarCompiler;
+import com.goldparser.generator.LexerNfa;
+import com.goldparser.generator.NfaCapturingDfaBuilder;
 import com.goldparser.generator.LalrOneTableBuilder;
 import com.goldparser.generator.MinimizingDfaTableBuilder;
 import com.goldparser.generator.ShiftOverReduceStrategy;
@@ -33,7 +37,7 @@ import java.util.Set;
 /** {@code compile}: GOLD {@code .grm} grammar to compiled tables ({@code .cgt}, {@code .egt} or {@code .json}). */
 public final class CompileCommand implements Command {
     private static final Set<String> VALUE_OPTIONS = Set.of("-o", "--output", "--conflicts", "--format");
-    private static final Set<String> FLAGS = Set.of("-v", "--verbose", "--minimize", "--json-diagnostics", "--gold");
+    private static final Set<String> FLAGS = Set.of("-v", "--verbose", "--minimize", "--json-diagnostics", "--gold", "--dot");
     private static final String DEFAULT_FORMAT = "cgt";
 
     private final SerializationRegistry formats;
@@ -81,6 +85,10 @@ public final class CompileCommand implements Command {
                                          ({"file":..., "diagnostics":[{severity, message, position, end, expected,
                                          labels}]}) for editors and IDEs, instead of text. Lines and columns are
                                          one-based, offsets zero-based, "end" exclusive.
+                  --dot                 Write Graphviz DOT diagrams: the lexer's NFA ('<output>.nfa.dot') and DFA
+                                        ('<output>.dfa.dot', start state marked, accepting states named by their
+                                        terminal) and the LALR state graph ('<output>.lalr.dot': shift and goto
+                                        edges, reduce rules in boxes with their lookaheads)
                   --gold                Imitate GOLD's output as closely as possible
                                          Sorts the symbol table like GOLD Parser Builder (end of file, error, noise,
                                          groups, terminals, nonterminals; each sorted by name, case-insensitively,
@@ -119,6 +127,8 @@ public final class CompileCommand implements Command {
         if (parsed.flag("--minimize")) {
             dfaBuilder = new MinimizingDfaTableBuilder(dfaBuilder);
         }
+        NfaCapturingDfaBuilder nfaCapture = new NfaCapturingDfaBuilder(dfaBuilder);
+        dfaBuilder = nfaCapture;
         CompiledGrammar grammar;
         MetaLanguageParser metaParser = new MetaLanguageParser().goldConventions(gold);
         try {
@@ -145,10 +155,29 @@ public final class CompileCommand implements Command {
         report(warnings, input, source, json, err);
 
         Files.write(output, writer.toBytes(grammar));
+        if (parsed.flag("--dot")) {
+            writeDiagrams(output, grammar, nfaCapture.nfa().orElseThrow(), out);
+        }
         out.println("Wrote " + output + " (" + grammar.symbols().size() + " symbols, "
                 + grammar.productions().size() + " productions, " + grammar.dfaStates().size() + " DFA states, "
                 + grammar.lalrStates().size() + " LALR states)");
         return ExitCodes.OK;
+    }
+
+    /** Writes {@code <output>.nfa.dot}, {@code .dfa.dot} and {@code .lalr.dot}; {@code <output>} has no extension. */
+    private static void writeDiagrams(Path output, CompiledGrammar grammar, LexerNfa nfa, PrintStream out)
+            throws IOException {
+        String file = output.getFileName().toString();
+        int dot = file.lastIndexOf('.');
+        String base = dot > 0 ? file.substring(0, dot) : file;
+        writeDiagram(output.resolveSibling(base + ".nfa.dot"), LexerDot.nfa(nfa), out);
+        writeDiagram(output.resolveSibling(base + ".dfa.dot"), LexerDot.dfa(grammar), out);
+        writeDiagram(output.resolveSibling(base + ".lalr.dot"), LalrDot.render(grammar), out);
+    }
+
+    private static void writeDiagram(Path target, String dot, PrintStream out) throws IOException {
+        Files.writeString(target, dot, StandardCharsets.UTF_8);
+        out.println("Wrote " + target);
     }
 
     private static int fail(List<Diagnostic> diagnostics, Path input, String source, boolean json, PrintStream err) {

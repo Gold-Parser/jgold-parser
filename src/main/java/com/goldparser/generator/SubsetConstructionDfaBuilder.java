@@ -39,134 +39,17 @@ public final class SubsetConstructionDfaBuilder implements DfaTableBuilder {
         this.goldOrder = goldOrder;
     }
 
-    private record Edge(CharSet set, int to) { }
-
-    private record Accept(int symbol, String name, boolean literal) { }
-
-    /** Mutable NFA used only during construction. */
-    private static final class Nfa {
-        final List<List<Edge>> edges = new ArrayList<>();
-        final List<List<Integer>> eps = new ArrayList<>();
-        final Map<Integer, Accept> accepts = new HashMap<>();
-        final boolean caseSensitive;
-        final List<Integer> owners = new ArrayList<>();   // per state: the terminal whose pattern created it
-        int currentOwner = -1;
-
-        Nfa(boolean caseSensitive) {
-            this.caseSensitive = caseSensitive;
-        }
-
-        int state() {
-            edges.add(new ArrayList<>());
-            eps.add(new ArrayList<>());
-            owners.add(currentOwner);
-            return edges.size() - 1;
-        }
-
-        void edge(int from, CharSet set, int to) {
-            edges.get(from).add(new Edge(set, to));
-        }
-
-        void epsilon(int from, int to) {
-            eps.get(from).add(to);
-        }
-
-        int[] fragment(RegexNode node) {
-            if (node instanceof RegexNode.Literal l) {
-                int start = state();
-                int cur = start;
-                for (int i = 0; i < l.text().length(); i++) {
-                    int next = state();
-                    CharSet cs = CharSet.ofChar(l.text().charAt(i));
-                    edge(cur, caseSensitive ? cs : cs.withCaseVariants(), next);
-                    cur = next;
-                }
-                return new int[] {start, cur};
-            }
-            if (node instanceof RegexNode.Chars c) {
-                int s = state();
-                int e = state();
-                edge(s, c.set(), e);
-                return new int[] {s, e};
-            }
-            if (node instanceof RegexNode.Sequence q) {
-                if (q.parts().isEmpty()) {
-                    int s = state();
-                    return new int[] {s, s};
-                }
-                int[] first = fragment(q.parts().get(0));
-                int end = first[1];
-                for (int i = 1; i < q.parts().size(); i++) {
-                    int[] f = fragment(q.parts().get(i));
-                    epsilon(end, f[0]);
-                    end = f[1];
-                }
-                return new int[] {first[0], end};
-            }
-            int s = state();
-            int e = state();
-            if (node instanceof RegexNode.Alternation a) {
-                for (RegexNode o : a.options()) {
-                    int[] f = fragment(o);
-                    epsilon(s, f[0]);
-                    epsilon(f[1], e);
-                }
-            } else if (node instanceof RegexNode.ZeroOrMore z) {
-                int[] f = fragment(z.inner());
-                epsilon(s, f[0]);
-                epsilon(s, e);
-                epsilon(f[1], f[0]);
-                epsilon(f[1], e);
-            } else if (node instanceof RegexNode.OneOrMore p) {
-                int[] f = fragment(p.inner());
-                epsilon(s, f[0]);
-                epsilon(f[1], f[0]);
-                epsilon(f[1], e);
-            } else {
-                int[] f = fragment(((RegexNode.ZeroOrOne) node).inner());
-                epsilon(s, f[0]);
-                epsilon(s, e);
-                epsilon(f[1], e);
-            }
-            return new int[] {s, e};
-        }
-
-        BitSet closure(BitSet seed) {
-            BitSet result = (BitSet) seed.clone();
-            Deque<Integer> work = new ArrayDeque<>();
-            for (int s = seed.nextSetBit(0); s >= 0; s = seed.nextSetBit(s + 1)) {
-                work.add(s);
-            }
-            while (!work.isEmpty()) {
-                int s = work.poll();
-                for (int t : eps.get(s)) {
-                    if (!result.get(t)) {
-                        result.set(t);
-                        work.add(t);
-                    }
-                }
-            }
-            return result;
-        }
-    }
-
     @Override
     public DfaTables build(List<LexicalPattern> patterns, boolean caseSensitive, GenerationListener listener) {
-        Nfa nfa = new Nfa(caseSensitive);
-        int start = nfa.state();
-        for (LexicalPattern p : patterns) {
-            nfa.currentOwner = p.symbolIndex();
-            int[] f = nfa.fragment(p.regex());
-            nfa.epsilon(start, f[0]);
-            nfa.accepts.put(f[1], new Accept(p.symbolIndex(), p.name(), p.regex().isLiteral()));
-        }
+        LexerNfa nfa = LexerNfa.build(patterns, caseSensitive);
+        int start = nfa.start();
 
         // Alphabet equivalence classes
         TreeSet<Integer> boundaries = new TreeSet<>();
         boundaries.add(0);
         boundaries.add(CharSet.MAX_CHAR + 1);
-        for (List<Edge> es : nfa.edges) {
-            for (Edge e : es) {
+        for (int state = 0; state < nfa.size(); state++) {
+            for (LexerNfa.Edge e : nfa.edges(state)) {
                 for (CharSet.Range r : e.set().ranges()) {
                     boundaries.add(r.lo());
                     boundaries.add(r.hi() + 1);
@@ -200,7 +83,7 @@ public final class SubsetConstructionDfaBuilder implements DfaTableBuilder {
                 int rep = bounds[ci];
                 BitSet next = new BitSet();
                 for (int s = current.nextSetBit(0); s >= 0; s = current.nextSetBit(s + 1)) {
-                    for (Edge e : nfa.edges.get(s)) {
+                    for (LexerNfa.Edge e : nfa.edges(s)) {
                         if (e.set().contains(rep)) {
                             next.set(e.to());
                         }
@@ -253,7 +136,7 @@ public final class SubsetConstructionDfaBuilder implements DfaTableBuilder {
      * identifier); within each group by the terminal's symbol index, then by where the pattern first mentions the
      * character. Character sets are numbered when the first state that uses them is reached.
      */
-    private DfaTables buildGoldOrder(Nfa nfa, int start, int[] bounds, GenerationListener listener) {
+    private DfaTables buildGoldOrder(LexerNfa nfa, int start, int[] bounds, GenerationListener listener) {
         List<BitSet> sets = new ArrayList<>();
         Map<BitSet, Integer> ids = new HashMap<>();
         List<Integer> accepts = new ArrayList<>();
@@ -285,7 +168,7 @@ public final class SubsetConstructionDfaBuilder implements DfaTableBuilder {
         return new DfaTables(charSets, states, 0);
     }
 
-    private int visit(BitSet current, Nfa nfa, int[] bounds, List<BitSet> sets, Map<BitSet, Integer> ids,
+    private int visit(BitSet current, LexerNfa nfa, int[] bounds, List<BitSet> sets, Map<BitSet, Integer> ids,
                       List<Integer> accepts, List<List<GoldEdge>> edges, List<List<Integer>> targets,
                       Set<String> warned, GenerationListener listener) {
         int id = sets.size();
@@ -304,7 +187,7 @@ public final class SubsetConstructionDfaBuilder implements DfaTableBuilder {
             BitSet next = new BitSet();
             int matching = 0;
             for (int s = current.nextSetBit(0); s >= 0; s = current.nextSetBit(s + 1)) {
-                for (Edge e : nfa.edges.get(s)) {
+                for (LexerNfa.Edge e : nfa.edges(s)) {
                     if (e.set().contains(bounds[ci])) {
                         next.set(e.to());
                         matching++;
@@ -326,8 +209,8 @@ public final class SubsetConstructionDfaBuilder implements DfaTableBuilder {
             BitSet target = en.getKey();
             TreeSet<Integer> owners = new TreeSet<>();
             for (int s = target.nextSetBit(0); s >= 0; s = target.nextSetBit(s + 1)) {
-                if (nfa.owners.get(s) >= 0) {
-                    owners.add(nfa.owners.get(s));
+                if (nfa.owner(s) >= 0) {
+                    owners.add(nfa.owner(s));
                 }
             }
             ordered.add(new GoldEdge(new CharSet(en.getValue()), target, owners.size() > 1 || overlapping.contains(target),
@@ -346,24 +229,21 @@ public final class SubsetConstructionDfaBuilder implements DfaTableBuilder {
         return id;
     }
 
-    private int resolveAccept(Nfa nfa, BitSet set, Set<String> warned, GenerationListener listener) {
-        List<Accept> candidates = new ArrayList<>();
+    private int resolveAccept(LexerNfa nfa, BitSet set, Set<String> warned, GenerationListener listener) {
+        List<LexerNfa.Accept> candidates = new ArrayList<>();
         for (int s = set.nextSetBit(0); s >= 0; s = set.nextSetBit(s + 1)) {
-            Accept a = nfa.accepts.get(s);
-            if (a != null) {
-                candidates.add(a);
-            }
+            nfa.accept(s).ifPresent(candidates::add);
         }
         if (candidates.isEmpty()) {
             return DfaState.NO_ACCEPT;
         }
-        List<Accept> pool = candidates.stream().filter(Accept::literal).toList();
+        List<LexerNfa.Accept> pool = candidates.stream().filter(LexerNfa.Accept::literal).toList();
         if (pool.isEmpty()) {
             pool = candidates;
         }
-        Accept winner = pool.stream().min(Comparator.comparingInt(Accept::symbol)).orElseThrow();
-        if (pool.stream().map(Accept::symbol).distinct().count() > 1) {
-            String key = pool.stream().map(Accept::name).sorted().toList().toString();
+        LexerNfa.Accept winner = pool.stream().min(Comparator.comparingInt(LexerNfa.Accept::symbol)).orElseThrow();
+        if (pool.stream().map(LexerNfa.Accept::symbol).distinct().count() > 1) {
+            String key = pool.stream().map(LexerNfa.Accept::name).sorted().toList().toString();
             if (warned.add(key)) {
                 listener.warning("Lexical ambiguity: terminals " + key + " can match the same text; '"
                         + winner.name() + "' (declared first) takes priority");
