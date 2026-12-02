@@ -488,15 +488,30 @@ public final class TestRunner {
             eq(0, cli.apply(new String[] {"skeleton", json.toString(), "templates/C_-_Defines.pgt", "-o", out.toString()}).code());
             check(Files.readString(out).contains("#define PS_EOF"), "defines");
         });
+        test("skeleton compiles a .grm source in memory", () -> {
+            Path dir = Files.createTempDirectory("sk");
+            Path grm = dir.resolve("calc.grm");
+            Files.writeString(grm, CALC);
+            eq(0, cli.apply(new String[] {"skeleton", grm.toString(), "templates/Java_-_Constants_Only.pgt"}).code());
+            check(Files.readString(dir.resolve("calc.java")).contains("SYMBOL_NUMBER"), "generated");
+            check(!Files.exists(dir.resolve("calc.cgt")), "no table file written");
+            Path bad = dir.resolve("bad.grm");
+            Files.writeString(bad, "Name = {Nope}\n<S> ::= Name\n");
+            Cli r = cli.apply(new String[] {"skeleton", bad.toString(), "templates/XML.pgt"});
+            eq(1, r.code());
+            check(r.err().contains("Undefined set"), r.err());
+        });
         test("skeleton usage errors exit 2", () -> {
             Path dir = Files.createTempDirectory("sk");
             Path grm = dir.resolve("calc.grm");
             Files.writeString(grm, CALC);
             eq(2, cli.apply(new String[] {"skeleton"}).code());
             eq(2, cli.apply(new String[] {"skeleton", "only-one"}).code());
-            Cli notCompiled = cli.apply(new String[] {"skeleton", grm.toString(), "templates/XML.pgt"});
-            eq(2, notCompiled.code());
-            check(notCompiled.err().contains("compile"), notCompiled.err());
+            Path txt = dir.resolve("calc.txt");
+            Files.writeString(txt, CALC);
+            Cli notGrammar = cli.apply(new String[] {"skeleton", txt.toString(), "templates/XML.pgt"});
+            eq(2, notGrammar.code());
+            check(notGrammar.err().contains(".grm"), notGrammar.err());
             Path cgt = dir.resolve("calc.cgt");
             Files.write(cgt, new CgtSerializationStrategy().toBytes(calc));
             Cli badTemplate = cli.apply(new String[] {"skeleton", cgt.toString(), grm.toString()});
