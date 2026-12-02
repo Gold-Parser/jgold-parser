@@ -43,6 +43,15 @@ public final class DfaMinimizer {
 
     // ----- refinement ---------------------------------------------------------------------------------
 
+    /**
+     * @param tables a DFA
+     * @return for each state, the number of its block once no block can be split any further: states with the same
+     *         number cannot be told apart
+     */
+    public int[] partition(DfaTables tables) {
+        return refine(tables);
+    }
+
     /** @return for each state, the number of its block once no block can be split any further */
     private int[] refine(DfaTables tables) {
         List<DfaState> states = tables.states();

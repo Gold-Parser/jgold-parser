@@ -347,6 +347,24 @@ public final class GrammarBuilder {
         }
     }
 
+    /**
+     * The kind a terminal gets when no {@code Type} attribute says otherwise.
+     *
+     * @param name          terminal name
+     * @param groupContainer whether a lexical group has this terminal as its container
+     * @param hasLineGroup  whether the grammar has a line group
+     * @param referenced    whether a rule uses the terminal
+     * @return NOISE for {@code Whitespace}, a {@code Comment} container and an unused {@code NewLine} of a grammar
+     *         with a line group; TERMINAL otherwise
+     */
+    public static SymbolKind impliedKind(String name, boolean groupContainer, boolean hasLineGroup,
+                                         boolean referenced) {
+        String k = key(name);
+        boolean noise = k.equals("whitespace") || k.equals("comment") && groupContainer
+                || k.equals("newline") && hasLineGroup && !referenced;
+        return noise ? SymbolKind.NOISE : SymbolKind.TERMINAL;
+    }
+
     // ----- build ------------------------------------------------------------------------------------
 
     /**
@@ -425,13 +443,7 @@ public final class GrammarBuilder {
                 if (override != null) {
                     kind = override;
                 } else if (kind == null) {
-                    if (k.equals("whitespace") || k.equals("comment") && containers.contains(k)) {
-                        kind = SymbolKind.NOISE;
-                    } else if (k.equals("newline") && hasLineGroup && !referenced.contains(k)) {
-                        kind = SymbolKind.NOISE;
-                    } else {
-                        kind = SymbolKind.TERMINAL;
-                    }
+                    kind = impliedKind(s.name, containers.contains(k), hasLineGroup, referenced.contains(k));
                 }
             }
             boolean virtual = s.virtual || virtualOverrides.contains(k);

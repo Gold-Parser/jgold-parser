@@ -11,6 +11,7 @@ import com.goldparser.cli.CompileCommandMultipleErrorsTest;
 import com.goldparser.cli.CompileCommandConflictReportTest;
 import com.goldparser.cli.CompileCommandSemanticErrorReportTest;
 import com.goldparser.cli.CompileCommandMissingTokenReportTest;
+import com.goldparser.decompile.Cgt2GrmTest;
 import com.goldparser.diagnostic.DiagnosticModelTest;
 import com.goldparser.diagnostic.JsonDiagnosticRendererTest;
 import com.goldparser.diagnostic.ParseDiagnosticsTest;
@@ -46,6 +47,7 @@ public final class AllTests {
                 + CompileCommandDotTest.run()
                 + ParseCommandTest.run()
                 + TextFileSourceTest.run()
+                + Cgt2GrmTest.run()
                 + CompileCommandMultipleErrorsTest.run()
                 + CompileCommandConflictReportTest.run()
                 + CompileCommandSemanticErrorReportTest.run()

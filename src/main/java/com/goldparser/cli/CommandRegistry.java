@@ -22,6 +22,7 @@ public final class CommandRegistry {
                 .register(new CompileCommand())
                 .register(new CompileAllCommand())
                 .register(new DumpCommand())
+                .register(new Cgt2GrmCommand())
                 .register(new InspectCommand())
                 .register(new LintCommand())
                 .register(new FmtCommand())

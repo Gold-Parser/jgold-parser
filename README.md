@@ -25,6 +25,7 @@ bin/gold-parser-generator compile samples/calc.grm -o calc.egt          # the ex
 bin/gold-parser-generator compile samples/calc.grm --format egt         # -> calc.egt next to the grammar
 bin/gold-parser-generator compile samples/dlex.grm --minimize           # merge indistinguishable lexer states
 bin/gold-parser-generator dump calc.cgt|calc.egt [-o calc.txt] [-p] [-n]
+bin/gold-parser-generator cgt2grm calc.cgt|calc.egt [-o calc.grm|-] [--force] [--no-comments]
 bin/gold-parser-generator lint samples/calc.grm [--skip left-recursion] [--json-diagnostics]
 bin/gold-parser-generator fmt --write samples/*.grm      # format grammars (--check lists those that need it)
 bin/gold-parser-generator lsp [--port 5007] [-v] [--log-dir logs]   # language server for .grm files (see docs/lsp.md)
