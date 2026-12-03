@@ -3,24 +3,13 @@ package com.goldparser.cli;
 import com.goldparser.diagnostic.Diagnostic;
 import com.goldparser.diagnostic.DiagnosticOutput;
 import com.goldparser.diagnostic.ParseDiagnostics;
-import com.goldparser.generator.ConflictResolutionStrategy;
 import com.goldparser.generator.GenerationListener;
-import com.goldparser.generator.DfaTableBuilder;
 import com.goldparser.generator.GrammarCompilationException;
 import com.goldparser.dot.LalrDot;
 import com.goldparser.dot.LexerDot;
-import com.goldparser.generator.GrammarCompiler;
 import com.goldparser.generator.LexerNfa;
-import com.goldparser.generator.NfaCapturingDfaBuilder;
-import com.goldparser.generator.LalrOneTableBuilder;
 import com.goldparser.generator.MinimizingDfaTableBuilder;
-import com.goldparser.generator.ShiftOverReduceStrategy;
-import com.goldparser.generator.StrictConflictStrategy;
-import com.goldparser.generator.SubsetConstructionDfaBuilder;
-import com.goldparser.grammar.GrammarDefinition;
 import com.goldparser.grammar.GrammarSyntaxException;
-import com.goldparser.grammar.MetaLanguageParser;
-import com.goldparser.io.EgtSerializationStrategy;
 import com.goldparser.io.SerializationRegistry;
 import com.goldparser.io.SerializationStrategy;
 import com.goldparser.model.CompiledGrammar;
@@ -130,8 +119,7 @@ public final class CompileCommand implements Command {
                   --format <name>        cgt, egt or json. Overrides the extension of --output and names the
                                          default output file. Default: cgt, unless --output says otherwise.
                 {{conflicts}}
-                  --minimize             Merge lexer DFA states that cannot be told apart. The lexer behaves exactly
-                                         the same (including where it reports errors) with a smaller table.
+                {{minimize}}
                   --json-diagnostics     Report errors and warnings on standard error as one line of JSON
                                          ({"file":..., "diagnostics":[{severity, message, position, end, expected,
                                          labels}]}) for editors and IDEs, instead of text. Lines and columns are
@@ -150,8 +138,9 @@ public final class CompileCommand implements Command {
                 Exit codes: 0 success, 1 compilation failed, 2 invalid usage.
                 """.formatted(CommandLineRunner.PROGRAM, name())
                 .replace("{{gold-intro}}\n", variant.configurable ? "" : GOLD_INTRO)
+                .replace("{{minimize}}\n", GrammarSourceCompiler.MINIMIZE_HELP)
                 .replace("{{conflicts}}\n", variant.configurable ? CONFLICTS_HELP : "")
-                .replace("{{gold}}\n", variant.configurable ? GOLD_HELP : "");
+                .replace("{{gold}}\n", variant.configurable ? GrammarSourceCompiler.GOLD_HELP : "");
     }
 
     private static final String GOLD_INTRO = """
@@ -169,59 +158,33 @@ public final class CompileCommand implements Command {
                                        shift   shift beats reduce; earlier production wins reduce/reduce
             """;
 
-    private static final String GOLD_HELP = """
-              --gold                Imitate GOLD's output as closely as possible
-                                     Sorts the symbol table like GOLD Parser Builder (end of file, error, noise,
-                                     groups, terminals, nonterminals; each sorted by name, case-insensitively,
-                                     with '-' before '('), numbers the DFA states depth first, and for .egt
-                                     writes GOLD's property records. Rules keep their order in the grammar.
-                                     Use generated constants instead of fixed indices: renaming or adding
-                                     symbols or rules changes the numbers.
-            """;
-
     @Override
     public int execute(List<String> args, PrintStream out, PrintStream err) throws IOException {
         Arguments parsed = Arguments.parse(args, variant.valueOptions(), variant.flags());
         Path input = Path.of(parsed.singlePositional("grammar file"));
         Optional<Path> explicitOutput = parsed.value("-o", "--output").map(Path::of);
         SerializationStrategy format = chooseFormat(explicitOutput, parsed.value("--format"));
-        Path output = explicitOutput.orElseGet(() -> defaultOutput(input, format));
-        ConflictResolutionStrategy strategy = strategy(parsed.value("--conflicts").orElse(variant.conflictPolicy));
-        boolean verbose = parsed.flag("-v", "--verbose");
         boolean gold = !variant.configurable || parsed.flag("--gold");
-        SerializationStrategy writer = gold && format instanceof EgtSerializationStrategy egt
-                ? egt.withGoldProperties() : format;
-
+        Path output = explicitOutput.orElseGet(() -> defaultOutput(input, format));
+        GrammarSourceCompiler compiler = new GrammarSourceCompiler(gold, parsed.flag("--minimize"),
+                GrammarSourceCompiler.conflictStrategy(parsed.value("--conflicts").orElse(variant.conflictPolicy)));
+        boolean verbose = parsed.flag("-v", "--verbose");
         boolean json = parsed.flag("--json-diagnostics");
+        SerializationStrategy writer = TableFormats.forGold(format, gold);
 
         String source = com.goldparser.format.TextFile.readSource(input);
         List<Diagnostic> warnings = new ArrayList<>();
-        DfaTableBuilder dfaBuilder = new SubsetConstructionDfaBuilder(gold);
-        if (parsed.flag("--minimize")) {
-            dfaBuilder = new MinimizingDfaTableBuilder(dfaBuilder);
-        }
-        NfaCapturingDfaBuilder nfaCapture = new NfaCapturingDfaBuilder(dfaBuilder);
-        dfaBuilder = nfaCapture;
         CompiledGrammar grammar;
-        MetaLanguageParser metaParser = new MetaLanguageParser().goldConventions(gold);
         try {
-            GrammarDefinition definition = metaParser.parse(source);
-            warnings.addAll(0, ParseDiagnostics.warnings(metaParser.warnings()));
-            grammar = GrammarCompiler.builder()
-                    .dfaBuilder(dfaBuilder)
-                    .conflictStrategy(strategy)
-                    .requireStartSymbol(true)
-                    .goldOrder(gold)
-                    .lalrBuilder(new LalrOneTableBuilder(gold))
-                    .listener(new ConsoleListener(out, warnings, verbose))
-                    .build()
-                    .compile(definition);
+            grammar = compiler.compile(source, new ConsoleListener(out, warnings, verbose));
+            warnings.addAll(0, compiler.parserWarnings());
         } catch (GrammarSyntaxException e) {
-            List<Diagnostic> all = new ArrayList<>(ParseDiagnostics.warnings(metaParser.warnings()));
+            List<Diagnostic> all = new ArrayList<>(compiler.parserWarnings());
             all.addAll(ParseDiagnostics.of(e));
             return fail(all, input, source, json, err);
         } catch (GrammarCompilationException e) {
-            List<Diagnostic> all = new ArrayList<>(warnings);
+            List<Diagnostic> all = new ArrayList<>(compiler.parserWarnings());
+            all.addAll(warnings);
             all.addAll(ParseDiagnostics.of(e));
             return fail(all, input, source, json, err);
         }
@@ -229,7 +192,7 @@ public final class CompileCommand implements Command {
 
         Files.write(output, writer.toBytes(grammar));
         if (parsed.flag("--dot")) {
-            writeDiagrams(output, grammar, nfaCapture.nfa().orElseThrow(), out);
+            writeDiagrams(output, grammar, compiler.nfa().orElseThrow(), out);
         }
         out.println("Wrote " + output + " (" + grammar.symbols().size() + " symbols, "
                 + grammar.productions().size() + " productions, " + grammar.dfaStates().size() + " DFA states, "
@@ -269,8 +232,7 @@ public final class CompileCommand implements Command {
     /** {@code --format} wins; otherwise the extension of {@code --output}; otherwise CGT. */
     private SerializationStrategy chooseFormat(Optional<Path> output, Optional<String> formatOption) {
         if (formatOption.isPresent()) {
-            return formats.forExtension(formatOption.get()).orElseThrow(() -> new UsageException(
-                    "Unknown format '" + formatOption.get() + "' (use " + String.join(", ", formats.supportedExtensions()) + ")"));
+            return TableFormats.named(formats, formatOption.get());
         }
         if (output.isPresent()) {
             String name = output.get().getFileName().toString();
@@ -280,14 +242,6 @@ public final class CompileCommand implements Command {
                             + "': name it .cgt or .egt, or pass --format"));
         }
         return formats.forExtension(DEFAULT_FORMAT).orElseThrow();
-    }
-
-    private static ConflictResolutionStrategy strategy(String name) {
-        switch (name) {
-            case "strict": return new StrictConflictStrategy();
-            case "shift": return new ShiftOverReduceStrategy();
-            default: throw new UsageException("Unknown conflict policy '" + name + "' (use strict or shift)");
-        }
     }
 
     private static Path defaultOutput(Path input, SerializationStrategy format) {

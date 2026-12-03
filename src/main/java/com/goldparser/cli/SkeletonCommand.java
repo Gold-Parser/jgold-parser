@@ -6,12 +6,10 @@ import com.goldparser.diagnostic.TextDiagnosticRenderer;
 import com.goldparser.format.TextFile;
 import com.goldparser.generator.ConflictResolutionStrategy;
 import com.goldparser.generator.GrammarCompilationException;
-import com.goldparser.generator.GrammarCompiler;
-import com.goldparser.generator.ShiftOverReduceStrategy;
-import com.goldparser.generator.StrictConflictStrategy;
+import com.goldparser.generator.GenerationListener;
 import com.goldparser.grammar.GrammarSyntaxException;
-import com.goldparser.grammar.MetaLanguageParser;
 import com.goldparser.io.SerializationRegistry;
+import com.goldparser.io.SerializationStrategy;
 import com.goldparser.model.CompiledGrammar;
 import com.goldparser.template.GeneratedFile;
 import com.goldparser.template.GenerationRequest;
@@ -30,8 +28,8 @@ import java.util.Set;
 
 /** {@code skeleton}: generates source code from a compiled grammar and a program template. */
 public final class SkeletonCommand implements Command {
-    private static final Set<String> VALUE_OPTIONS = Set.of("-o", "--output", "--eol", "--charset", "--conflicts");
-    private static final Set<String> FLAGS = Set.of("--info");
+    private static final Set<String> VALUE_OPTIONS = Set.of("-o", "--output", "--eol", "--charset", "--conflicts", "--format");
+    private static final Set<String> FLAGS = Set.of("--info", "--minimize", "--gold");
 
     private final TemplateEngineRegistry engines;
     private final SerializationRegistry formats;
@@ -82,6 +80,12 @@ public final class SkeletonCommand implements Command {
                                          Line endings of the generated file (default: platform)
                   --charset <name>       Encoding of the generated file (default: UTF-8)
                   --conflicts <policy>   For a .grm grammar: strict (default) or shift, as in 'compile'
+                  --format <name>        For a .grm grammar: cgt, egt or json. The compiled grammar is passed
+                                         through that table format, so the template sees what a file of that
+                                         format would hold (e.g. the property records of 'egt' with --gold).
+                                         Default: the grammar as compiled.
+                {{minimize}}
+                {{gold}}
                   --info                 Show the template's description (name, language, engine, author, file
                                          extension, identifier settings and notes) instead of generating
                                          anything. Takes only the template, which must be a .pgt file.
@@ -90,7 +94,9 @@ public final class SkeletonCommand implements Command {
                 Exit codes: 0 success, 1 generation failed, 2 invalid usage.
                 """.formatted(CommandLineRunner.PROGRAM, CommandLineRunner.PROGRAM, CommandLineRunner.PROGRAM,
                 CommandLineRunner.PROGRAM,
-                String.join(", ", engines.supportedExtensions().stream().map(e -> "." + e).toList()));
+                String.join(", ", engines.supportedExtensions().stream().map(e -> "." + e).toList()))
+                .replace("{{minimize}}\n", GrammarSourceCompiler.MINIMIZE_HELP)
+                .replace("{{gold}}\n", GrammarSourceCompiler.GOLD_HELP);
     }
 
     @Override
@@ -108,10 +114,10 @@ public final class SkeletonCommand implements Command {
         TemplateEngine engine = engines.forTemplate(templateFile).orElseThrow(() -> new UsageException(
                 "No template engine handles '" + templateFile + "' (supported extensions: "
                         + String.join(", ", engines.supportedExtensions()) + ")"));
-        String conflicts = parsed.value("--conflicts").orElse("strict");
+        SourceOptions source = SourceOptions.of(parsed, formats);
         CompiledGrammar grammar;
         try {
-            grammar = loadGrammar(grammarFile, conflicts);
+            grammar = loadGrammar(grammarFile, source);
         } catch (CompileFailure e) {
             err.print(e.report);
             return ExitCodes.FAILURE;
@@ -169,14 +175,15 @@ public final class SkeletonCommand implements Command {
         }
     }
 
-    private CompiledGrammar loadGrammar(Path file, String conflicts) throws IOException {
+    private CompiledGrammar loadGrammar(Path file, SourceOptions options) throws IOException {
         if (!Files.isRegularFile(file)) {
             throw new IOException("Grammar file not found: " + file);
         }
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         if (name.endsWith(".grm")) {
-            return compileSource(file, conflicts);
+            return compileSource(file, options);
         }
+        options.requireNoneFor(file);
         try {
             return formats.load(file);
         } catch (IllegalArgumentException e) {
@@ -185,30 +192,49 @@ public final class SkeletonCommand implements Command {
         }
     }
 
-    /** Compiles a .grm file in memory with the defaults of {@code compile}. */
-    private static CompiledGrammar compileSource(Path file, String conflicts) throws IOException {
-        ConflictResolutionStrategy strategy;
-        switch (conflicts) {
-            case "strict": strategy = new StrictConflictStrategy(); break;
-            case "shift": strategy = new ShiftOverReduceStrategy(); break;
-            default: throw new UsageException("Unknown conflict policy '" + conflicts + "' (use strict or shift)");
-        }
+    /** Compiles a .grm file in memory with the defaults of {@code compile}, adjusted by {@code options}. */
+    private static CompiledGrammar compileSource(Path file, SourceOptions options) throws IOException {
         String source = TextFile.readSource(file);
+        GrammarSourceCompiler compiler = new GrammarSourceCompiler(options.gold, options.minimize, options.conflicts);
         List<Diagnostic> diagnostics = new ArrayList<>();
-        MetaLanguageParser parser = new MetaLanguageParser();
         try {
-            var definition = parser.parse(source);
-            return GrammarCompiler.builder()
-                    .conflictStrategy(strategy)
-                    .requireStartSymbol(true)
-                    .build()
-                    .compile(definition);
+            CompiledGrammar grammar = compiler.compile(source, GenerationListener.silent());
+            return options.format == null ? grammar : TableFormats.throughFormat(grammar, options.format);
         } catch (GrammarSyntaxException e) {
             diagnostics.addAll(ParseDiagnostics.of(e));
         } catch (GrammarCompilationException e) {
             diagnostics.addAll(ParseDiagnostics.of(e));
         }
         throw new CompileFailure(new TextDiagnosticRenderer(file.toString(), source).render(diagnostics));
+    }
+
+    /** The options that shape how a .grm source is compiled; they mean nothing for an already compiled grammar. */
+    private static final class SourceOptions {
+        final ConflictResolutionStrategy conflicts;
+        final boolean minimize;
+        final boolean gold;
+        final SerializationStrategy format;   // null: use the grammar as compiled
+        private final boolean given;
+
+        private SourceOptions(Arguments parsed, SerializationRegistry registry) {
+            conflicts = GrammarSourceCompiler.conflictStrategy(parsed.value("--conflicts").orElse("strict"));
+            minimize = parsed.flag("--minimize");
+            gold = parsed.flag("--gold");
+            format = parsed.value("--format")
+                    .map(name -> TableFormats.forGold(TableFormats.named(registry, name), gold)).orElse(null);
+            given = minimize || gold || format != null;
+        }
+
+        static SourceOptions of(Arguments parsed, SerializationRegistry registry) {
+            return new SourceOptions(parsed, registry);
+        }
+
+        void requireNoneFor(Path compiledGrammar) {
+            if (given) {
+                throw new UsageException("--format, --minimize and --gold only apply to a .grm grammar, not to '"
+                        + compiledGrammar + "'");
+            }
+        }
     }
 
     private static Path directoryOf(Path file) {

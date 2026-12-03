@@ -488,6 +488,24 @@ public final class TestRunner {
             eq(0, cli.apply(new String[] {"skeleton", json.toString(), "templates/C_-_Defines.pgt", "-o", out.toString()}).code());
             check(Files.readString(out).contains("#define PS_EOF"), "defines");
         });
+        test("skeleton accepts --format, --minimize and --gold for a .grm source", () -> {
+            Path dir = Files.createTempDirectory("sk");
+            Path grm = dir.resolve("calc.grm");
+            Files.writeString(grm, CALC);
+            Path plain = dir.resolve("plain.java");
+            Path gold = dir.resolve("gold.java");
+            eq(0, cli.apply(new String[] {"skeleton", grm.toString(), "templates/Java_-_Constants_Only.pgt", "-o", plain.toString()}).code());
+            eq(0, cli.apply(new String[] {"skeleton", grm.toString(), "templates/Java_-_Constants_Only.pgt", "-o", gold.toString(),
+                    "--gold", "--minimize", "--format", "egt"}).code());
+            check(Files.readString(gold).contains("SYMBOL_NUMBER"), "generated through egt");
+            check(!Files.readString(plain).equals(Files.readString(gold)), "--gold renumbers the symbols");
+            eq(2, cli.apply(new String[] {"skeleton", grm.toString(), "templates/XML.pgt", "--format", "xyz"}).code());
+            Path cgt = dir.resolve("calc.cgt");
+            eq(0, cli.apply(new String[] {"compile", grm.toString(), "-o", cgt.toString()}).code());
+            eq(2, cli.apply(new String[] {"skeleton", cgt.toString(), "templates/XML.pgt", "--gold"}).code());
+            String help = cli.apply(new String[] {"skeleton", "--help"}).out();
+            check(help.contains("--minimize") && help.contains("--gold") && help.contains("--format"), "help lists the options");
+        });
         test("skeleton compiles a .grm source in memory", () -> {
             Path dir = Files.createTempDirectory("sk");
             Path grm = dir.resolve("calc.grm");
