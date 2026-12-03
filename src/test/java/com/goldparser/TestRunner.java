@@ -661,11 +661,13 @@ public final class TestRunner {
             eq("{Calc}\n", render.apply(named, "##PARAMETERS\n{%Name%}\n##END-PARAMETERS\n"));
             eq("{Tiny Calc}\n", pebble.apply("t.peb", convert.apply("##PARAMETERS\n{%Name%}\n##END-PARAMETERS\n").template()));
         });
-        test("padding is reported as a warning, not silently dropped", () -> {
-            PgtToPebbleConverter.Result r = convert.apply("##SYMBOLS\n%ID.Padded% = %Value.Padded%\n##END-SYMBOLS\n");
-            eq(1, r.warnings().size());
-            check(r.warnings().get(0).contains("Padded"), r.warnings().get(0));
-            check(r.template().contains("{{ symbol.paddedIndex }}"), "Value.Padded is converted exactly: " + r.template());
+        test("padding is converted without warnings", () -> {
+            PgtToPebbleConverter.Result r = convert.apply("##ID-SEPARATOR '_'\n##SYMBOLS\n%ID.Padded% = %Value.Padded% %Group.Padded%\n##END-SYMBOLS\n"
+                    + "##RULES\n%ID.Padded%\n##END-RULES\n");
+            eq(0, r.warnings().size());
+            check(r.template().contains("~ symbol.idPadding }}")
+                    && r.template().contains("{{ symbol.paddedIndex }}") && r.template().contains("symbol.paddedGroup")
+                    && r.template().contains("rule.idPaddings[idSeparator | length]"), r.template());
         });
         test("malformed program templates are reported", () -> {
             try {
@@ -689,7 +691,7 @@ public final class TestRunner {
                     Files.writeString(converted, r.template());
                     for (CompiledGrammar g : grammars) {
                         GenerationRequest req = GenerationRequest.forFile(g, dir.resolve("out." + r.outputExtension())).withClock(fixed);
-                        // '.Padded' is the one documented difference, so horizontal whitespace is ignored
+                        // horizontal whitespace is ignored
                         String expected = pgt.generate(t, req).content().replace("\r\n", "\n").replaceAll("[ \t]+", "");
                         String actual = pebbleEngine.generate(converted, req).content().replace("\r\n", "\n").replaceAll("[ \t]+", "");
                         eq(expected, actual);
@@ -723,7 +725,6 @@ public final class TestRunner {
             Files.copy(Path.of("templates/Java_-_Constants_Only.pgt"), template);
             Cli c = cli.apply(new String[] {"pgt2pebble", template.toString()});
             eq(0, c.code());
-            check(c.err().contains("Padded"), "padding warning goes to stderr: " + c.err());
             Path converted = dir.resolve("Consts.java.peb");
             check(Files.exists(converted), "default name is <template>.<extension>.peb");
             Path cgt = dir.resolve("calc.cgt");

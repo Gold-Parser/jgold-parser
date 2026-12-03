@@ -11,6 +11,7 @@ import com.goldparser.model.Symbol;
 import com.goldparser.model.SymbolKind;
 import com.goldparser.template.NameWords;
 import com.goldparser.template.OutputInfo;
+import com.goldparser.template.Padding;
 import com.goldparser.template.SymbolGroups;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -37,14 +38,16 @@ import java.util.OptionalInt;
  *       identifier ignoring case, 2 for the next, ...), kind (the type code), legacyKind (as kind, but 6 for the start
  *       symbol of a {@code Comment Line} group), kindName, group (index of the group the symbol belongs to, or null),
  *       description, paddedIndex (the index padded on the left to the width of the largest symbol index), paddedGroup
- *       (the same for the group, or null), terminal, nonTerminal</li>
+ *       (the same for the group, or null), idPadding (the spaces that bring identifier and ordinal to the length of the
+ *       longest one: what {@code ID.Padded} adds to a constant name), terminal, nonTerminal</li>
  *   <li>{@code rules} (also {@code productions}): index, description, head (a symbol), nonterminalIndex,
  *       symbolCount, symbols, terminals (the content terminals of the body), idHead (the head as identifier text,
  *       hyphens dropped), idParts (idHead followed by the identifier text of each content terminal: the raw material
  *       of constant names), idOrdinal and idHeadOrdinal (1 for the first rule with these idParts, or this idHead,
  *       ignoring case; 2 for the next, ...; append them to keep constant names unique), name (the head in angle
  *       brackets, e.g. {@code <Add Exp>}), symbolIndices (the symbol index of each handle symbol), paddedIndex (as for
- *       symbols)</li>
+ *       symbols), idHeadPadding (as idPadding for idHead and idHeadOrdinal), idPaddings (as idPadding for names made
+ *       of idParts joined by a separator: a list indexed by the length of the separator, 0 to 8)</li>
  *   <li>{@code charSets}: index, charCount, chars (code points), ranges ({@code lo, hi, count}), rangeParts
  *       (strings such as {@code 48..57}), charsXml</li>
  *   <li>{@code dfaStates}: index, acceptIndex, edgeCount, edges ({@code charSetIndex, target})</li>
@@ -55,6 +58,8 @@ import java.util.OptionalInt;
  * </ul>
  */
 public final class PebbleModel {
+    /** Longest {@code ##ID-SEPARATOR} that {@code rule.idPaddings} covers. */
+    static final int MAX_SEPARATOR = 8;
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private PebbleModel() { }
@@ -77,6 +82,7 @@ public final class PebbleModel {
         for (Production p : grammar.productions()) {
             rules.add(rule(grammar, p, symbols, ruleNames, ruleHeads));
         }
+        addIdPadding(symbols, rules);
 
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("grammar", grammarInfo(grammar, clock));
@@ -124,8 +130,53 @@ public final class PebbleModel {
         return String.valueOf(Math.max(g.symbols().size() - 1, 0)).length();
     }
 
-    private static String padLeft(String text, int width) {
-        return " ".repeat(Math.max(0, width - text.length())) + text;
+    /** The text of a constant name that precedes the (constant) prefix: the identifier and its ordinal, if 2 or more. */
+    private static String withOrdinal(String text, Object ordinal) {
+        return (int) ordinal > 1 ? text + ordinal : text;
+    }
+
+    /**
+     * Adds what {@code %ID.Padded%} needs: the spaces that bring a constant name to the length of the longest one.
+     * A prefix and a separator that is added to every name does not change the differences, so only the part the
+     * model knows is measured. Symbols get {@code idPadding}; rules get {@code idHeadPadding} (names made of the head
+     * only) and {@code idPaddings} (names made of the idParts), indexed by the length of the separator, which the
+     * template chooses, for lengths 0 to {@value #MAX_SEPARATOR}.
+     */
+    private static void addIdPadding(List<Map<String, Object>> symbols, List<Map<String, Object>> rules) {
+        int[] symbolLength = symbols.stream()
+                .mapToInt(m -> withOrdinal((String) m.get("identifier"), m.get("idOrdinal")).length()).toArray();
+        int[] headLength = rules.stream()
+                .mapToInt(m -> withOrdinal((String) m.get("idHead"), m.get("idHeadOrdinal")).length()).toArray();
+        for (int i = 0; i < symbols.size(); i++) {
+            symbols.get(i).put("idPadding", Padding.padRight("", max(symbolLength) - symbolLength[i]));
+        }
+        for (int i = 0; i < rules.size(); i++) {
+            rules.get(i).put("idHeadPadding", Padding.padRight("", max(headLength) - headLength[i]));
+        }
+        List<List<Object>> paddings = new ArrayList<>();
+        for (int i = 0; i < rules.size(); i++) {
+            paddings.add(new ArrayList<>());
+        }
+        for (int separator = 0; separator <= MAX_SEPARATOR; separator++) {
+            int[] length = new int[rules.size()];
+            for (int i = 0; i < length.length; i++) {
+                Map<String, Object> rule = rules.get(i);
+                List<?> parts = (List<?>) rule.get("idParts");
+                int partsLength = parts.stream().mapToInt(part -> ((String) part).length()).sum();
+                length[i] = withOrdinal("x".repeat(partsLength + separator * (parts.size() - 1)),
+                        rule.get("idOrdinal")).length();
+            }
+            for (int i = 0; i < length.length; i++) {
+                paddings.get(i).add(Padding.padRight("", max(length) - length[i]));
+            }
+        }
+        for (int i = 0; i < rules.size(); i++) {
+            rules.get(i).put("idPaddings", paddings.get(i));
+        }
+    }
+
+    private static int max(int[] values) {
+        return java.util.Arrays.stream(values).max().orElse(0);
     }
 
     /** Counts how often a name (ignoring letter case) was used so far: 1 for the first, 2 for the next, ... */
@@ -145,8 +196,8 @@ public final class PebbleModel {
         m.put("legacyKind", SymbolGroups.kind(g, s));
         m.put("kindName", s.kind().name());
         m.put("group", group.isPresent() ? (Object) group.getAsInt() : null);
-        m.put("paddedIndex", padLeft(String.valueOf(s.index()), indexWidth(g)));
-        m.put("paddedGroup", group.isPresent() ? padLeft(String.valueOf(group.getAsInt()), indexWidth(g)) : null);
+        m.put("paddedIndex", Padding.padLeft(String.valueOf(s.index()), indexWidth(g)));
+        m.put("paddedGroup", group.isPresent() ? Padding.padLeft(String.valueOf(group.getAsInt()), indexWidth(g)) : null);
         m.put("description", s.displayName());
         m.put("terminal", s.isTerminalLike());
         m.put("nonTerminal", s.isNonTerminal());
@@ -174,7 +225,7 @@ public final class PebbleModel {
         m.put("description", g.format(p));
         m.put("head", symbols.get(p.head()));
         m.put("name", "<" + g.symbol(p.head()).name() + ">");
-        m.put("paddedIndex", padLeft(String.valueOf(p.index()), indexWidth(g)));
+        m.put("paddedIndex", Padding.padLeft(String.valueOf(p.index()), indexWidth(g)));
         m.put("nonterminalIndex", p.head());
         m.put("symbolCount", p.size());
         m.put("symbolIndices", new ArrayList<Object>(p.body()));

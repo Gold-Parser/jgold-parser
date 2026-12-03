@@ -14,7 +14,7 @@
 public interface SymbolConstants 
 {
 {% for symbol in symbols %}
-   final int {{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }} = {{ symbol.paddedIndex }};  // {{ symbol.description }}
+   final int {{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") ~ symbol.idPadding }} = {{ symbol.paddedIndex }};  // {{ symbol.description }}
 
 {% endfor %}
 };
@@ -23,7 +23,7 @@ public interface RuleConstants
 {
 {% for rule in rules %}
 {% set delimiter = "," %}
-   final int {{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} = {{ rule.paddedIndex }};  // {{ rule.description }}
+   final int {{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") ~ rule.idPaddings[idSeparator | length] }} = {{ rule.paddedIndex }};  // {{ rule.description }}
 
 {% endfor %}
 };

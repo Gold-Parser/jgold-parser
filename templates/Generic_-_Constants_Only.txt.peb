@@ -12,14 +12,14 @@
 Symbols
 =======
 {% for symbol in symbols %}
-{{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }} = {{ symbol.paddedIndex }}  {{ symbol.description }}
+{{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") ~ symbol.idPadding }} = {{ symbol.paddedIndex }}  {{ symbol.description }}
 
 {% endfor %}
 
 Rules
 =====
 {% for rule in rules %}
-{{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} = {{ rule.paddedIndex }}  {{ rule.description }}
+{{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") ~ rule.idPaddings[idSeparator | length] }} = {{ rule.paddedIndex }}  {{ rule.description }}
 
 {% endfor %}
 

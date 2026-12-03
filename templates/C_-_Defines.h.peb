@@ -10,9 +10,9 @@
 {% set idSymbolPrefix = "PS" %}
 {% set idRulePrefix = "PS" %}
 {% for symbol in symbols %}
-#define {{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }} {{ symbol.index }} /* {{ symbol.description }} */
+#define {{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") ~ symbol.idPadding }} {{ symbol.index }} /* {{ symbol.description }} */
 {% endfor %}
 
 {% for rule in rules %}
-#define {{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} {{ rule.paddedIndex }} /* {{ rule.description }} */
+#define {{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") ~ rule.idPaddings[idSeparator | length] }} {{ rule.paddedIndex }} /* {{ rule.description }} */
 {% endfor %}

@@ -17,6 +17,8 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import static com.goldparser.template.Padding.padLeft;
+import static com.goldparser.template.Padding.padRight;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -304,14 +306,6 @@ final class ScopeFactory {
                     + type.getSimpleName());
         }
         return type.cast(subject);
-    }
-
-    private static String padLeft(String text, int width) {
-        return " ".repeat(Math.max(0, width - text.length())) + text;
-    }
-
-    private static String padRight(String text, int width) {
-        return text + " ".repeat(Math.max(0, width - text.length()));
     }
 
     private static String join(List<Integer> numbers, String separator) {

@@ -60,14 +60,14 @@ uses
 
 const
 {% for symbol in symbols %}
-  {{ (idSymbolPrefix | Capitalized) ~ idSeparator ~ (symbol.identifier | Capitalized) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }} = {{ symbol.paddedIndex }}; // {{ symbol.description }}
+  {{ (idSymbolPrefix | Capitalized) ~ idSeparator ~ (symbol.identifier | Capitalized) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") ~ symbol.idPadding }} = {{ symbol.paddedIndex }}; // {{ symbol.description }}
 
 {% endfor %}
 
 // Rules
 const
 {% for rule in rules %}
-  {{ (idRulePrefix | Capitalized) ~ idSeparator ~ (rule.idParts | Capitalized | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} = {{ rule.paddedIndex }}; // {{ rule.description }}
+  {{ (idRulePrefix | Capitalized) ~ idSeparator ~ (rule.idParts | Capitalized | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") ~ rule.idPaddings[idSeparator | length] }} = {{ rule.paddedIndex }}; // {{ rule.description }}
 
 {% endfor %}
 

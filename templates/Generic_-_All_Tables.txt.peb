@@ -40,7 +40,7 @@ Output File Base : {{ output.fileBase }}
 SYMBOL CONSTANTS
 ===============================================
 {% for symbol in symbols %}
-{{ idSymbolPrefix ~ idSeparator ~ (symbol.identifier) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }} = {{ symbol.index }}
+{{ idSymbolPrefix ~ idSeparator ~ (symbol.identifier) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") ~ symbol.idPadding }} = {{ symbol.index }}
 
 {% endfor %}
 
@@ -48,7 +48,7 @@ SYMBOL CONSTANTS
 RULE CONSTANTS
 ===============================================
 {% for rule in rules %}
-{{ idRulePrefix ~ idSeparator ~ (rule.idParts | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} = {{ rule.index }}
+{{ idRulePrefix ~ idSeparator ~ (rule.idParts | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") ~ rule.idPaddings[idSeparator | length] }} = {{ rule.index }}
 
 {% endfor %}
 

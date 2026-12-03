@@ -33,8 +33,8 @@ import java.util.Set;
  *   <li>text that would confuse Pebble ({@code {{}, {@code {%}, {@code {#}) is escaped.</li>
  * </ul>
  *
- * <p>Known difference, reported as a warning: {@code %ID.Padded%} is written without padding (Pebble cannot measure
- * the longest name in a loop). Settings that change <em>inside</em> a loop body take effect at their line in the
+ * <p>{@code %ID.Padded%}, {@code %Value.Padded%} and {@code %Group.Padded%} use the padding the model provides
+ * ({@code idPadding}, {@code paddedIndex}, {@code paddedGroup}). Settings that change <em>inside</em> a loop body take effect at their line in the
  * converted template, so text above the line sees the old value on every pass, where GOLD shows it the new value from
  * the second pass on.
  *
@@ -302,7 +302,8 @@ public final class PgtToPebbleConverter {
             String v = c.variable();
             switch (key) {
                 case "id": return Optional.of(identifier(v, false, c.entry(), Setting.ID_SYMBOL_PREFIX));
-                case "id.padded": return Optional.of(unpadded(identifier(v, false, c.entry(), Setting.ID_SYMBOL_PREFIX)));
+                case "id.padded":
+                    return Optional.of(identifier(v, false, c.entry(), Setting.ID_SYMBOL_PREFIX) + " ~ " + v + ".idPadding");
                 case "group": return Optional.of(v + ".group | default(" + read(Setting.UNSET_VALUE) + ")");
                 case "group.padded": return Optional.of(v + ".paddedGroup | default(" + read(Setting.UNSET_VALUE) + ")");
                 default:
@@ -315,19 +316,15 @@ public final class PgtToPebbleConverter {
             String v = c.variable();
             switch (key) {
                 case "id": return Optional.of(identifier(v, true, c.entry(), Setting.ID_RULE_PREFIX));
-                case "id.padded": return Optional.of(unpadded(identifier(v, true, c.entry(), Setting.ID_RULE_PREFIX)));
+                case "id.padded":
+                    return Optional.of(identifier(v, true, c.entry(), Setting.ID_RULE_PREFIX) + " ~ " + (c.entry().idUseRuleBody()
+                            ? v + ".idPaddings[" + read(Setting.ID_SEPARATOR) + " | length]" : v + ".idHeadPadding"));
                 case "symbollist": return Optional.of(v + ".symbolIndices | join(" + read(Setting.DELIMITER) + ")");
                 default:
                     return field(v, key, "index", "index", "value", "index", "value.padded", "paddedIndex",
                             "description", "description", "name", "name", "nonterminalindex", "nonterminalIndex",
                             "symbolcount", "symbolCount");
             }
-        }
-
-        /** {@code %ID.Padded%} cannot be padded to the longest name in Pebble; say so, once. */
-        private String unpadded(String identifierExpression) {
-            warn("'ID.Padded' is written without padding (Pebble cannot align values to the longest one in a loop)");
-            return identifierExpression;
         }
 
         private Optional<String> parameter(String key) {
