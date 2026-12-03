@@ -506,6 +506,21 @@ public final class TestRunner {
             String help = cli.apply(new String[] {"skeleton", "--help"}).out();
             check(help.contains("--minimize") && help.contains("--gold") && help.contains("--format"), "help lists the options");
         });
+        test("skeleton --list filters the templates directory and writes a Markdown table", () -> {
+            Path md = Files.createTempDirectory("sk").resolve("t.md");
+            Cli all = cli.apply(new String[] {"skeleton", "--list"});
+            eq(0, all.code());
+            check(all.out().contains("┌") && all.out().contains("Kessels Engine"), all.out());
+            Cli kessels = cli.apply(new String[] {"skeleton", "--language", "c", "--engine", "Kessels Engine",
+                    "--system-version", "1.0", "--markdown", md.toString()});
+            eq(0, kessels.code());
+            check(!kessels.out().contains("Calitha"), kessels.out());
+            String table = Files.readString(md);
+            check(table.startsWith("| Language | Template |") && table.contains("| --- |") && table.contains("Kessels"), table);
+            check(cli.apply(new String[] {"skeleton", "--file", "no-such-template"}).out().contains("No templates match"), "empty");
+            eq(1, cli.apply(new String[] {"skeleton", "--list", "--templates-dir", "no-such-dir"}).code());
+            eq(2, cli.apply(new String[] {"skeleton", "--list", "calc.grm"}).code());
+        });
         test("skeleton compiles a .grm source in memory", () -> {
             Path dir = Files.createTempDirectory("sk");
             Path grm = dir.resolve("calc.grm");

@@ -8,6 +8,14 @@ import java.util.List;
  * display order and the notes. Engines build it from their own header format.
  */
 public final class TemplateInfo {
+    /** Labels of the fields every template description has. */
+    public static final String NAME = "Template";
+    public static final String LANGUAGE = "Language";
+    public static final String ENGINE = "Engine";
+    public static final String SYSTEM_VERSION = "System version";
+    public static final String AUTHOR = "Author";
+    public static final String FILE_EXTENSION = "File extension";
+
     private static final String FIELD_FORMAT = "%-14s :";
 
     private final List<String[]> fields = new ArrayList<>();
@@ -17,6 +25,16 @@ public final class TemplateInfo {
     public TemplateInfo field(String label, String value) {
         fields.add(new String[] {label, value == null ? "" : value.strip()});
         return this;
+    }
+
+    /** @return the value of the field with this label, empty if it is absent or has no value */
+    public String get(String label) {
+        for (String[] f : fields) {
+            if (f[0].equals(label)) {
+                return f[1];
+            }
+        }
+        return "";
     }
 
     /** Sets the notes, lines separated by {@code \n} or {@code \r\n}. @return this */

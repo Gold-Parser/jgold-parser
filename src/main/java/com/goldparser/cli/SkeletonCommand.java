@@ -14,23 +14,33 @@ import com.goldparser.model.CompiledGrammar;
 import com.goldparser.template.GeneratedFile;
 import com.goldparser.template.GenerationRequest;
 import com.goldparser.template.TemplateEngine;
+import com.goldparser.template.TemplateCatalog;
 import com.goldparser.template.TemplateEngineRegistry;
+import com.goldparser.template.TemplateFilter;
+import com.goldparser.template.TemplateSummary;
 import com.goldparser.template.pebble.PebbleTemplateInfo;
 import com.goldparser.template.pgt.PgtTemplateInfo;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 /** {@code skeleton}: generates source code from a compiled grammar and a program template. */
 public final class SkeletonCommand implements Command {
-    private static final Set<String> VALUE_OPTIONS = Set.of("-o", "--output", "--eol", "--charset", "--conflicts", "--format");
-    private static final Set<String> FLAGS = Set.of("--info", "--minimize", "--gold");
+    private static final Set<String> VALUE_OPTIONS = Set.of("-o", "--output", "--eol", "--charset", "--conflicts", "--format",
+            "--templates-dir", "--language", "--engine", "--system-version", "--file", "--markdown");
+    private static final Set<String> FLAGS = Set.of("--info", "--list", "--minimize", "--gold");
+
+    private static final String DEFAULT_TEMPLATES_DIR = "templates";
+    private static final Set<String> LIST_OPTIONS = Set.of("--templates-dir", "--language", "--engine",
+            "--system-version", "--file", "--markdown");
 
     private final TemplateEngineRegistry engines;
     private final SerializationRegistry formats;
@@ -64,6 +74,7 @@ public final class SkeletonCommand implements Command {
         return """
                 Usage: %s skeleton <grammar> <template> [options]
                        %s skeleton --info <template>
+                       %s skeleton --list [--templates-dir <dir>] [filters] [--markdown <file>]
 
                 Generates source code (constants, case statements, table dumps, a starter program, ...)
                 by applying a template to a compiled grammar: a GOLD program template (.pgt) or a Pebble
@@ -92,10 +103,20 @@ public final class SkeletonCommand implements Command {
                                          was converted from) instead of generating anything. Takes only the
                                          template, a .pgt or .peb file. A .peb template is described by the
                                          '{# @field: value #}' comments at its top.
+                  --list                 List the templates in the templates directory (all of them, unless
+                                         filtered) as a table sorted by language, instead of generating anything.
+                                         The filters and --markdown imply --list.
+                  --templates-dir <dir>  Directory to list (default: templates)
+                  --language <name>      Only templates for this language, e.g. 'C' (ignores case)
+                  --engine <name>        Only templates for this engine, e.g. 'Kessels Engine'
+                  --system-version <v>   Only templates for this engine system version, e.g. '1.0'
+                  --file <text>          Only templates whose file name contains the text
+                  --markdown <file>      Also write the listing to a Markdown table file, sorted by language
                   -h, --help             Show this help
 
                 Exit codes: 0 success, 1 generation failed, 2 invalid usage.
                 """.formatted(CommandLineRunner.PROGRAM, CommandLineRunner.PROGRAM, CommandLineRunner.PROGRAM,
+                CommandLineRunner.PROGRAM,
                 CommandLineRunner.PROGRAM,
                 String.join(", ", engines.supportedExtensions().stream().map(e -> "." + e).toList()))
                 .replace("{{minimize}}\n", GrammarSourceCompiler.MINIMIZE_HELP)
@@ -107,6 +128,9 @@ public final class SkeletonCommand implements Command {
         Arguments parsed = Arguments.parse(args, VALUE_OPTIONS, FLAGS);
         if (parsed.flag("--info")) {
             return info(parsed, out);
+        }
+        if (parsed.flag("--list") || LIST_OPTIONS.stream().anyMatch(o -> parsed.value(o).isPresent())) {
+            return list(parsed, out, err);
         }
         String lineBreak = lineBreak(parsed.value("--eol").orElse("platform"));
         Charset charset = charset(parsed.value("--charset").orElse("UTF-8"));
@@ -134,6 +158,34 @@ public final class SkeletonCommand implements Command {
         String content = generated.content().replace("\r\n", "\n").replace("\n", lineBreak);
         Files.writeString(generated.path(), content, charset);
         out.println("Wrote " + generated.path());
+        return ExitCodes.OK;
+    }
+
+    /** {@code --list} and its filters: prints the templates of a directory, and optionally writes them as Markdown. */
+    private static int list(Arguments parsed, PrintStream out, PrintStream err) throws IOException {
+        if (!parsed.positionals().isEmpty()) {
+            throw new UsageException("--list takes no grammar or template, only options");
+        }
+        Path directory = Path.of(parsed.value("--templates-dir").orElse(DEFAULT_TEMPLATES_DIR));
+        TemplateFilter filter = new TemplateFilter(parsed.value("--language").orElse(null),
+                parsed.value("--engine").orElse(null), parsed.value("--system-version").orElse(null),
+                parsed.value("--file").orElse(null));
+        TemplateCatalog catalog = TemplateCatalog.scan(directory);
+        catalog.problems().forEach(problem -> err.println("warning: skipped " + problem));
+        List<TemplateSummary> templates = catalog.select(filter);
+
+        if (templates.isEmpty()) {
+            out.println("No templates match in " + directory);
+        } else {
+            out.println();
+            out.print(TemplateListing.forScreen(templates).renderBoxed());
+            out.println(templates.size() + (templates.size() == 1 ? " template" : " templates") + " in " + directory);
+        }
+        Optional<Path> markdown = parsed.value("--markdown").map(Path::of);
+        if (markdown.isPresent()) {
+            Files.writeString(markdown.get(), TemplateListing.forMarkdown(templates).renderMarkdown(), StandardCharsets.UTF_8);
+            out.println("Wrote " + markdown.get());
+        }
         return ExitCodes.OK;
     }
 

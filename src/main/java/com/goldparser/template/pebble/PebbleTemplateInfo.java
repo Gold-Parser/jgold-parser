@@ -35,6 +35,14 @@ public final class PebbleTemplateInfo {
      * @return its header fields and notes, one per line, each line ending with {@code \n}
      */
     public static String describe(String templateText) {
+        return read(templateText).render();
+    }
+
+    /**
+     * @param templateText the text of a Pebble template
+     * @return its header fields and notes
+     */
+    public static TemplateInfo read(String templateText) {
         Map<String, String> fields = new java.util.HashMap<>();
         List<String> notes = new ArrayList<>();
         for (String line : templateText.split("\r?\n")) {
@@ -53,19 +61,18 @@ public final class PebbleTemplateInfo {
             }
         }
         return new TemplateInfo()
-                .field("Template", fields.get("template-name"))
-                .field("Language", fields.get("language"))
-                .field("Engine", fields.get("engine-name"))
-                .field("System version", fields.get("system-version"))
-                .field("Author", fields.get("author"))
-                .field("File extension", fields.get("file-extension"))
+                .field(TemplateInfo.NAME, fields.get("template-name"))
+                .field(TemplateInfo.LANGUAGE, fields.get("language"))
+                .field(TemplateInfo.ENGINE, fields.get("engine-name"))
+                .field(TemplateInfo.SYSTEM_VERSION, fields.get("system-version"))
+                .field(TemplateInfo.AUTHOR, fields.get("author"))
+                .field(TemplateInfo.FILE_EXTENSION, fields.get("file-extension"))
                 .field("ID case", fields.get("id-case"))
                 .field("ID separator", quoted(fields.get("id-separator")))
                 .field("Symbol prefix", quoted(fields.get("symbol-prefix")))
                 .field("Rule prefix", quoted(fields.get("rule-prefix")))
                 .field("Converted from", fields.get("converted-from"))
-                .notes(String.join("\n", notes))
-                .render();
+                .notes(String.join("\n", notes));
     }
 
     /** Shown in quotes like the {@code .pgt} description does; absent stays absent. */

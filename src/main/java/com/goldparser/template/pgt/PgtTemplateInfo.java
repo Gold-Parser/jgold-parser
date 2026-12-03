@@ -26,21 +26,29 @@ public final class PgtTemplateInfo {
      * @throws com.goldparser.template.TemplateException if the template is malformed
      */
     public static String describe(String templateText) {
+        return read(templateText).render();
+    }
+
+    /**
+     * @param templateText the text of a {@code .pgt} template
+     * @return its header fields, identifier settings and notes
+     * @throws com.goldparser.template.TemplateException if the template is malformed
+     */
+    public static TemplateInfo read(String templateText) {
         PgtTemplate template = new PgtTemplateParser().parse(templateText);
         TemplateHeader h = template.header();
         RenderSettings settings = template.headSettings();
         return new TemplateInfo()
-                .field("Template", h.name())
-                .field("Language", h.language())
-                .field("Engine", h.engineName())
-                .field("System version", h.systemVersion())
-                .field("Author", h.author())
-                .field("File extension", h.fileExtension())
+                .field(TemplateInfo.NAME, h.name())
+                .field(TemplateInfo.LANGUAGE, h.language())
+                .field(TemplateInfo.ENGINE, h.engineName())
+                .field(TemplateInfo.SYSTEM_VERSION, h.systemVersion())
+                .field(TemplateInfo.AUTHOR, h.author())
+                .field(TemplateInfo.FILE_EXTENSION, h.fileExtension())
                 .field("ID case", settings.idCase().name().replace("_", ""))
                 .field("ID separator", "'" + settings.idSeparator() + "'")
                 .field("Symbol prefix", "'" + settings.symbolPrefix() + "'")
                 .field("Rule prefix", "'" + settings.rulePrefix() + "'")
-                .notes(h.notes())
-                .render();
+                .notes(h.notes());
     }
 }
