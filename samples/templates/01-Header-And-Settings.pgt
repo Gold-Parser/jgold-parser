@@ -1,0 +1,43 @@
+##TEMPLATE-NAME 'Sample 1 - Header and settings'
+##LANGUAGE 'Text'
+##ENGINE-NAME 'None'
+##SYSTEM-VERSION 'N/A'
+##AUTHOR 'Sample Author'
+##FILE-EXTENSION 'txt'
+##NOTES
+Every header field and every setting (global value) of the template language.
+Header fields only describe the template, except ##FILE-EXTENSION, which names the generated file.
+Settings are global and sequential: each one applies from its line to the end of the template, or until
+the next line that sets it again.
+##END-NOTES
+##ID-CASE UPPERCASE
+##ID-SEPARATOR '_'
+##ID-SYMBOL-PREFIX 'Sym'
+##ID-RULE-PREFIX 'Prod'
+##ID-USE-RULE-BODY True
+##DELIMITER ','
+##TRUE-VALUE 'Yes'
+##FALSE-VALUE 'No'
+##UNSET-VALUE 'none'
+##RANGE-CHARS '-'
+Symbols with ID-CASE UPPERCASE, prefix "Sym" and separator "_":
+##SYMBOLS
+%ID%%Delimiter%
+##END-SYMBOLS
+
+Rules named after their head and the terminals of the body (ID-USE-RULE-BODY True):
+##RULES
+%ID%%Delimiter%
+##END-RULES
+
+Rules named after their head only (ID-USE-RULE-BODY False); a number keeps repeated names apart:
+##ID-USE-RULE-BODY False
+##ID-CASE PROPERCASE
+##RULES
+%ID%
+##END-RULES
+
+Boolean values use TRUE-VALUE and FALSE-VALUE:
+##PARAMETERS
+Case sensitive = %CaseSensitive%
+##END-PARAMETERS

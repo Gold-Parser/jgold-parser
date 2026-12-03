@@ -1,0 +1,26 @@
+##TEMPLATE-NAME 'Sample 2 - Parameters and output file'
+##LANGUAGE 'Text'
+##ENGINE-NAME 'None'
+##AUTHOR 'Sample Author'
+##FILE-EXTENSION 'txt'
+##NOTES
+The ##PARAMETERS block (also written ##PROPERTIES) gives access to the fields of the grammar and to the
+generated file. It is not a loop. The ".XML" form of a text variable escapes it for XML.
+##END-NOTES
+##PARAMETERS
+Name             : %Name%
+Version          : %Version%
+Author           : %Author%
+About            : %About%
+Case sensitive   : %CaseSensitive%
+Start symbol     : %StartSymbol%
+
+XML forms        : %Name.XML% / %Version.XML% / %Author.XML% / %About.XML%
+
+Output file path : %OutputFilePath%
+Output path      : %OutputPath%
+Output file      : %OutputFile%
+Output file base : %OutputFileBase%
+##END-PARAMETERS
+The output file variables also work outside the block: %OutputFile%
+Two percent signs write one: 100%%

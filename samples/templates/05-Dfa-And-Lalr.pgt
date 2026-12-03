@@ -1,0 +1,28 @@
+##TEMPLATE-NAME 'Sample 5 - DFA and LALR tables'
+##LANGUAGE 'Text'
+##ENGINE-NAME 'None'
+##AUTHOR 'Sample Author'
+##FILE-EXTENSION 'txt'
+##NOTES
+The parse tables of an engine: the DFA (scanner) and the LALR (parser) states, with their edges and actions.
+##DFA-EDGES goes inside ##DFA-STATES and ##LALR-ACTIONS inside ##LALR-STATES.
+##END-NOTES
+##DFA-TABLE
+DFA: %Count% states, start in state %InitialState%
+##DFA-STATES
+State %Index%: accepts symbol %AcceptIndex%, %EdgeCount% edges
+##DFA-EDGES
+  on character set %CharSetIndex% go to state %Target%
+##END-DFA-EDGES
+##END-DFA-STATES
+##END-DFA-TABLE
+
+##LALR-TABLE
+LALR: %Count% states, start in state %InitialState%
+##LALR-STATES
+State %Index%: %ActionCount% actions
+##LALR-ACTIONS
+  on symbol %SymbolIndex% do %Action% (%Action.Name%) value %Value%
+##END-LALR-ACTIONS
+##END-LALR-STATES
+##END-LALR-TABLE

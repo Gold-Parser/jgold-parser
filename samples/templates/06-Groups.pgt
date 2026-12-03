@@ -1,0 +1,28 @@
+##TEMPLATE-NAME 'Sample 6 - Lexical groups'
+##LANGUAGE 'Text'
+##ENGINE-NAME 'None'
+##AUTHOR 'Sample Author'
+##FILE-EXTENSION 'txt'
+##NOTES
+Lexical groups (comments and strings). Use it with a grammar that has groups, such as samples/PasParse-jgold.cgt, or
+it lists none. UNSET-VALUE is what a symbol shows when it belongs to no group.
+##END-NOTES
+##UNSET-VALUE '-'
+##DELIMITER ','
+##GROUP-TABLE
+Groups: %Count%
+##GROUPS
+Group %Index% "%Name%"
+  container symbol %Container%, starts with %Start%, ends with %End%
+  advance mode %Advance%, ending mode %Ending%
+  nests %NestingCount% groups: %NestingList%
+##NESTED-GROUPS
+    nested %NestedIndex% = group %Index% (%NestedName%)
+##END-NESTED-GROUPS
+##END-GROUPS
+##END-GROUP-TABLE
+
+Group of each symbol (padded to the widest group index):
+##SYMBOLS
+  %Value.Padded%  group %Group%  [%Group.Padded%]
+##END-SYMBOLS

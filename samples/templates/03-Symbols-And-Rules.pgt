@@ -1,0 +1,42 @@
+##TEMPLATE-NAME 'Sample 3 - Symbol table and rule table'
+##LANGUAGE 'Text'
+##ENGINE-NAME 'None'
+##AUTHOR 'Sample Author'
+##FILE-EXTENSION 'txt'
+##NOTES
+The table blocks give the number of items; the loops inside them repeat once per item.
+##SYMBOLS and ##RULES may also stand alone, without their table block.
+##END-NOTES
+##ID-CASE PROPERCASE
+##ID-SEPARATOR '_'
+##ID-SYMBOL-PREFIX 'Symbol'
+##ID-RULE-PREFIX 'Rule'
+##SYMBOL-TABLE
+Symbols: %Count%
+##SYMBOLS
+##DELIMITER ','
+  %ID.Padded% = %Value.Padded%%Delimiter%  // %Name% (kind %Kind%, type %Type%) %Description%
+##END-SYMBOLS
+##END-SYMBOL-TABLE
+
+##RULE-TABLE
+Rules: %Count%
+##RULES
+##DELIMITER ','
+  %ID.Padded% = %Value.Padded%%Delimiter%  // %Description%
+##END-RULES
+##END-RULE-TABLE
+
+Every rule with its head, its size and the index of each symbol of the body:
+##PRODUCTIONS
+Rule %Index% %Name% has %Symbol-Count% symbols, head %NonTerminalIndex%
+  indexes: %Symbol-List%
+  one per line:
+##PRODUCTION-SYMBOLS
+    %SymbolIndex%
+##END-PRODUCTION-SYMBOLS
+##END-PRODUCTIONS
+XML form of the descriptions:
+##RULES
+  %Description.XML%
+##END-RULES

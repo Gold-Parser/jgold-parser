@@ -1,0 +1,30 @@
+##TEMPLATE-NAME 'Sample 7 - Text, columns and escaping'
+##LANGUAGE 'C'
+##ENGINE-NAME 'None'
+##AUTHOR 'Sample Author'
+##FILE-EXTENSION 'h'
+##NOTES
+How plain text, percent signs and columns work. Lines that are not tags are copied; a percent sign starts a
+variable name that runs to the next percent sign or to the end of the line.
+##END-NOTES
+##ID-CASE UPPERCASE
+##ID-SEPARATOR '_'
+##ID-SYMBOL-PREFIX 'SYM'
+##DELIMITER ','
+##PARAMETERS
+/* %Name% %Version% - generated %GeneratedDate% by %GeneratedBy% */
+##END-PARAMETERS
+#ifndef %OutputFileBase%_H
+#define %OutputFileBase%_H
+
+/* Col with a column number pads the line with spaces up to that column, so values line up: */
+enum Symbols {
+##SYMBOLS
+    %ID%%Col:34%= %Value%%Delimiter%  /* %Description% */
+##END-SYMBOLS
+};
+
+/* %% is a literal percent sign: 100%% done */
+/* A name that is not a variable writes nothing: [%Unknown%] */
+/* Braces are plain text: { } {{ }} {# #} */
+#endif

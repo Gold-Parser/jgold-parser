@@ -1,0 +1,24 @@
+##TEMPLATE-NAME 'Sample 4 - Character set table'
+##LANGUAGE 'Text'
+##ENGINE-NAME 'None'
+##AUTHOR 'Sample Author'
+##FILE-EXTENSION 'txt'
+##NOTES
+##CHAR-SETS only stands inside ##CHAR-SET-TABLE, and ##CHARS only inside ##CHAR-SETS.
+RANGE-CHARS sets what joins the ends of a range; DELIMITER separates the items of a list.
+##END-NOTES
+##DELIMITER ','
+##RANGE-CHARS '-'
+##CHAR-SET-TABLE
+Character sets: %Count%
+##CHAR-SETS
+Set %Index% has %CharCount% characters
+  list      : %Chars.List%
+  ranges    : %Chars.RangeList%
+  xml       : %Chars.XML%
+  one by one:
+##CHARS
+    %UnicodeIndex%
+##END-CHARS
+##END-CHAR-SETS
+##END-CHAR-SET-TABLE
