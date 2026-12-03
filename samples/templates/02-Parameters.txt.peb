@@ -5,6 +5,10 @@
 {# @file-extension: txt #}
 {# @notes: The ##PARAMETERS block (also written ##PROPERTIES) gives access to the fields of the grammar and to the #}
 {# @notes: generated file. It is not a loop. The ".XML" form of a text variable escapes it for XML. #}
+{# @id-case: ASIS #}
+{# @id-separator:  #}
+{# @symbol-prefix:  #}
+{# @rule-prefix:  #}
 {# @converted-from: 02-Parameters.pgt #}
 {% set trueValue = "True" %}
 {% set falseValue = "False" %}

@@ -5,6 +5,10 @@
 {# @file-extension: h #}
 {# @notes: How plain text, percent signs and columns work. Lines that are not tags are copied; a percent sign starts a #}
 {# @notes: variable name that runs to the next percent sign or to the end of the line. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: SYM #}
+{# @rule-prefix:  #}
 {# @converted-from: 07-Text-And-Formatting.pgt #}
 {% set idCase = "UPPERCASE" %}
 {% set idSeparator = "_" %}

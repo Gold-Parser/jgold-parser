@@ -8,6 +8,10 @@
 {# @notes: Header fields only describe the template, except ##FILE-EXTENSION, which names the generated file. #}
 {# @notes: Settings are global and sequential: each one applies from its line to the end of the template, or until #}
 {# @notes: the next line that sets it again. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Sym #}
+{# @rule-prefix: Prod #}
 {# @converted-from: 01-Header-And-Settings.pgt #}
 {% set idCase = "UPPERCASE" %}
 {% set idSeparator = "_" %}

@@ -5,6 +5,10 @@
 {# @file-extension: txt #}
 {# @notes: Lexical groups (comments and strings). Use it with a grammar that has groups, such as samples/PasParse-jgold.cgt, or #}
 {# @notes: it lists none. UNSET-VALUE is what a symbol shows when it belongs to no group. #}
+{# @id-case: ASIS #}
+{# @id-separator:  #}
+{# @symbol-prefix:  #}
+{# @rule-prefix:  #}
 {# @converted-from: 06-Groups.pgt #}
 {% set unsetValue = "-" %}
 {% set delimiter = "," %}

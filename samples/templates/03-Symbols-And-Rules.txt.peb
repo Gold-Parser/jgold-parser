@@ -5,6 +5,10 @@
 {# @file-extension: txt #}
 {# @notes: The table blocks give the number of items; the loops inside them repeat once per item. #}
 {# @notes: ##SYMBOLS and ##RULES may also stand alone, without their table block. #}
+{# @id-case: PROPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: 03-Symbols-And-Rules.pgt #}
 {% set delimiter = "" %}
 {% set idCase = "PROPERCASE" %}

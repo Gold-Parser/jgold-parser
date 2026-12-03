@@ -5,6 +5,10 @@
 {# @file-extension: txt #}
 {# @notes: The parse tables of an engine: the DFA (scanner) and the LALR (parser) states, with their edges and actions. #}
 {# @notes: ##DFA-EDGES goes inside ##DFA-STATES and ##LALR-ACTIONS inside ##LALR-STATES. #}
+{# @id-case: ASIS #}
+{# @id-separator:  #}
+{# @symbol-prefix:  #}
+{# @rule-prefix:  #}
 {# @converted-from: 05-Dfa-And-Lalr.pgt #}
 DFA: {{ dfaStates | length }} states, start in state {{ grammar.initialDfaState }}
 

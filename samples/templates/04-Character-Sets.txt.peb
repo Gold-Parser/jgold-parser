@@ -5,6 +5,10 @@
 {# @file-extension: txt #}
 {# @notes: ##CHAR-SETS only stands inside ##CHAR-SET-TABLE, and ##CHARS only inside ##CHAR-SETS. #}
 {# @notes: RANGE-CHARS sets what joins the ends of a range; DELIMITER separates the items of a list. #}
+{# @id-case: ASIS #}
+{# @id-separator:  #}
+{# @symbol-prefix:  #}
+{# @rule-prefix:  #}
 {# @converted-from: 04-Character-Sets.pgt #}
 {% set delimiter = "," %}
 {% set rangeChars = "-" %}
