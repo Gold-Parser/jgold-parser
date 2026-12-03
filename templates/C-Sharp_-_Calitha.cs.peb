@@ -9,6 +9,10 @@
 {# @notes: The custom objects will be created after the #}
 {# @notes: entire source has been parsed by the LALR #}
 {# @notes: parser. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: C-Sharp_-_Calitha.pgt #}
 {% set delimiter = "" %}
 {% set idCase = "UPPERCASE" %}

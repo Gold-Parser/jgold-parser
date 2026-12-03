@@ -4,6 +4,10 @@
 {# @author: Devin Cook #}
 {# @file-extension: txt #}
 {# @notes: This template outputs all the tables using formatted text. The examples used in the documentation were made using this template. #}
+{# @id-case: ASIS #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: Generic_-_All_Tables.pgt #}
 {% set trueValue = "True" %}
 {% set falseValue = "False" %}

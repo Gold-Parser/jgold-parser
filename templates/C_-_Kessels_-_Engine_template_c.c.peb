@@ -7,6 +7,10 @@
 {# @notes: This template creates the source for a bare-bones interpreter. The #}
 {# @notes: resulting code is executable and will show the progress of the #}
 {# @notes: interpreter as it executes an input script. #}
+{# @id-case: ASIS #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: C_-_Kessels_-_Engine_template_c.pgt #}
 {% set idSeparator = "_" %}
 {% set idSymbolPrefix = "Symbol" %}

@@ -4,6 +4,10 @@
 {# @author: Justin Holmes #}
 {# @file-extension: h #}
 {# @notes: This template creates a set of ANSI C defines for the grammar's symbols and rules. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: PS #}
+{# @rule-prefix: PS #}
 {# @converted-from: C_-_Defines.pgt #}
 {% set idCase = "UPPERCASE" %}
 {% set idSeparator = "_" %}

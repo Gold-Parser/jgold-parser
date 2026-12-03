@@ -5,6 +5,10 @@
 {# @author: Ralph Iden #}
 {# @file-extension: java #}
 {# @notes: This template creates a skeleton program for Ralph Iden's Java GOLD Parser Engine. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix:  #}
+{# @rule-prefix:  #}
 {# @converted-from: Java_-_Iden_Engine.pgt #}
 {% set idCase = "UPPERCASE" %}
 {% set idSeparator = "_" %}

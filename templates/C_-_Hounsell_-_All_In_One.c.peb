@@ -5,6 +5,10 @@
 {# @file-extension: c #}
 {# @notes: This template creates a single code file parser for the gramma. #}
 {# @notes: (Well it will when it's complete.) #}
+{# @id-case: PROPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: C_-_Hounsell_-_All_In_One.pgt #}
 {% set trueValue = "True" %}
 {% set falseValue = "False" %}

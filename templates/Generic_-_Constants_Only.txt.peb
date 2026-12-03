@@ -4,6 +4,10 @@
 {# @author: Devin Cook #}
 {# @file-extension: txt #}
 {# @notes: This template creates a simple list the enumerated constants. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: Generic_-_Constants_Only.pgt #}
 {% set idCase = "Uppercase" %}
 {% set idSeparator = "_" %}

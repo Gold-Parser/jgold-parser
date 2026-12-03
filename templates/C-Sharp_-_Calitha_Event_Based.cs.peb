@@ -9,6 +9,10 @@
 {# @notes: It is event-based. Custom objects can be #}
 {# @notes: created during the token read and reduce #}
 {# @notes: events. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: C-Sharp_-_Calitha_Event_Based.pgt #}
 {% set delimiter = "" %}
 {% set idCase = "UPPERCASE" %}

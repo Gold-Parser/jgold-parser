@@ -8,6 +8,10 @@
 {# @notes: The complete CGT (Compiled Grammar Table) is hardcoded into the .h #}
 {# @notes: file, so initializing the engine is very fast (it does not have #}
 {# @notes: to load the CGT file from disk). #}
+{# @id-case: ASIS #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: C_-_Kessels_-_Engine_grammar_h.pgt #}
 {% set trueValue = "True" %}
 {% set falseValue = "False" %}

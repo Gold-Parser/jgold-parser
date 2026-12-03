@@ -62,7 +62,7 @@ public final class PgtToPebbleConverter {
         PgtTemplate template = new PgtTemplateParser().parse(pgtText);
         Run run = new Run(template.lineSeparator());
         run.nodes(template.body(), null);
-        String converted = PebbleHeader.render(template.header(), sourceName, run.newline)
+        String converted = PebbleHeader.render(template.header(), template.headSettings(), sourceName, run.newline)
                 + run.undefinedSettings() + run.out;
         return new Result(converted, template.header().fileExtension(), run.warnings);
     }

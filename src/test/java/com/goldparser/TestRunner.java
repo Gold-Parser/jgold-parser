@@ -667,6 +667,15 @@ public final class TestRunner {
             check(out.startsWith("{# @template-name: C - All #}\n{# @language: C #}\n{# @engine-name: None #}\n"
                     + "{# @author: A, and B #}\n{# @file-extension: c #}\n{# @notes: Line one. #}\n{# @notes: (Line two.) #}\n"), out);
         });
+        test("identifier settings of the template head become @id-* fields that --info shows", () -> {
+            String out = convert.apply("##TEMPLATE-NAME 'T'\n##ID-CASE Uppercase\n##ID-SEPARATOR '_'\n##ID-SYMBOL-PREFIX 'PS'\n"
+                    + "##ID-RULE-PREFIX ''\nline\n").template();
+            check(out.contains("{# @id-case: UPPER #}") && out.contains("{# @id-separator: _ #}")
+                    && out.contains("{# @symbol-prefix: PS #}") && out.contains("{# @rule-prefix:  #}"), out);
+            String info = com.goldparser.template.pebble.PebbleTemplateInfo.describe(out);
+            check(info.contains("ID case        : UPPER") && info.contains("ID separator   : '_'")
+                    && info.contains("Symbol prefix  : 'PS'") && info.contains("Rule prefix    : ''"), info);
+        });
         test("settings read before the template sets them get their default", () -> {
             String out = convert.apply("##SYMBOLS\n%ID%%Delimiter%\n##END-SYMBOLS\n").template();
             check(out.contains("{% set delimiter = \"\" %}") || !out.contains("loop.last"), out);

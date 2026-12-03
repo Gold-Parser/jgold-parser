@@ -28,14 +28,7 @@ public final class PgtTemplateInfo {
     public static String describe(String templateText) {
         PgtTemplate template = new PgtTemplateParser().parse(templateText);
         TemplateHeader h = template.header();
-        RenderSettings settings = RenderSettings.defaults();
-        for (PgtTemplate.Node node : template.body()) {   // the settings in the template's head, before its text
-            if (node instanceof PgtTemplate.SettingDirective s) {
-                settings = settings.with(s.setting(), s.value());
-            } else {
-                break;
-            }
-        }
+        RenderSettings settings = template.headSettings();
         return new TemplateInfo()
                 .field("Template", h.name())
                 .field("Language", h.language())

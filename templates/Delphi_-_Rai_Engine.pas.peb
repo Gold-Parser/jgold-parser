@@ -7,6 +7,10 @@
 {# @notes: Uses the GOLD Parser Delphi Engine by Alexandre Rai #}
 {# @notes: Can load compiled syntax from resource compiled into #}
 {# @notes: the program (see method LoadGrammarFromResource) #}
+{# @id-case: PROPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: Delphi_-_Rai_Engine.pgt #}
 {% set idCase = "Propercase" %}
 {% set idSeparator = "_" %}

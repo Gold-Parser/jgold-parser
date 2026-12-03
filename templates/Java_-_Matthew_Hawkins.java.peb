@@ -5,6 +5,10 @@
 {# @author: Matthew Hawkins #}
 {# @file-extension: java #}
 {# @notes: This template creates a skeleton program for Matthew Hawkins Java GOLD Parser Engine #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Sym #}
+{# @rule-prefix: Prod #}
 {# @converted-from: Java_-_Matthew_Hawkins.pgt #}
 {% set idCase = "UPPERCASE" %}
 {% set idSeparator = "_" %}

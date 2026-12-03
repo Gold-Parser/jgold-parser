@@ -5,6 +5,10 @@
 {# @author: Devin Cook #}
 {# @file-extension: java #}
 {# @notes: This template creates to set of Java enumerated constants for the grammar's symbols and rules. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: Java_-_Constants_Only.pgt #}
 {% set delimiter = "" %}
 {% set idCase = "UPPERCASE" %}

@@ -12,6 +12,19 @@ import java.util.List;
  */
 record PgtTemplate(TemplateHeader header, List<Node> body, String lineSeparator) {
 
+    /** @return the settings the template makes in its head, before its first line of text or block */
+    RenderSettings headSettings() {
+        RenderSettings settings = RenderSettings.defaults();
+        for (Node node : body) {
+            if (node instanceof SettingDirective s) {
+                settings = settings.with(s.setting(), s.value());
+            } else {
+                break;
+            }
+        }
+        return settings;
+    }
+
     /** An element of the template body. */
     sealed interface Node permits Text, SettingDirective, Block { }
 

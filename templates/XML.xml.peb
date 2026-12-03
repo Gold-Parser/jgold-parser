@@ -5,6 +5,10 @@
 {# @author: Devin Cook #}
 {# @file-extension: xml #}
 {# @notes: This template outputs the tables using XML format. This template basically performs the same duties as the Export to XML feature. #}
+{# @id-case: ASIS #}
+{# @id-separator:  #}
+{# @symbol-prefix:  #}
+{# @rule-prefix:  #}
 {# @converted-from: XML.pgt #}
 {% set delimiter = "" %}
 <?GOLDParserTables version="5.0"?>

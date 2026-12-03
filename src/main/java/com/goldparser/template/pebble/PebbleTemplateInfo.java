@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
 /**
  * Reads the description of a Pebble template from its header: the leading lines of the form
  * {@code {# @field: value #}} (fields {@code template-name}, {@code language}, {@code engine-name},
- * {@code system-version}, {@code author}, {@code file-extension}, {@code notes} once per line, and
- * {@code converted-from}). The template is not rendered.
+ * {@code system-version}, {@code author}, {@code file-extension}, {@code notes} once per line,
+ * {@code id-case}, {@code id-separator}, {@code symbol-prefix}, {@code rule-prefix} and {@code converted-from}). The template is not rendered.
  */
 public final class PebbleTemplateInfo {
     private static final Pattern HEADER_LINE = Pattern.compile("^\\{#\\s*@([\\w-]+):(.*?)\\s*#}\\s*$");
@@ -59,8 +59,17 @@ public final class PebbleTemplateInfo {
                 .field("System version", fields.get("system-version"))
                 .field("Author", fields.get("author"))
                 .field("File extension", fields.get("file-extension"))
+                .field("ID case", fields.get("id-case"))
+                .field("ID separator", quoted(fields.get("id-separator")))
+                .field("Symbol prefix", quoted(fields.get("symbol-prefix")))
+                .field("Rule prefix", quoted(fields.get("rule-prefix")))
                 .field("Converted from", fields.get("converted-from"))
                 .notes(String.join("\n", notes))
                 .render();
+    }
+
+    /** Shown in quotes like the {@code .pgt} description does; absent stays absent. */
+    private static String quoted(String value) {
+        return value == null ? null : "'" + value + "'";
     }
 }

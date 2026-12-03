@@ -5,6 +5,10 @@
 {# @author: Devin Cook #}
 {# @file-extension: pas #}
 {# @notes: This template creates to set of Delphi enumerated constants for the grammar's symbols and rules. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Syn #}
+{# @rule-prefix: Prod #}
 {# @converted-from: Delphi_-_Constants_Only.pgt #}
 {% set delimiter = "" %}
 {% set idCase = "UPPERCASE" %}

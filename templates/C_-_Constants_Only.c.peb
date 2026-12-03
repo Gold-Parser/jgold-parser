@@ -4,6 +4,10 @@
 {# @author: Devin Cook #}
 {# @file-extension: c #}
 {# @notes: This template creates to set of ANSI C constants for the grammar's symbols and rules. #}
+{# @id-case: UPPER #}
+{# @id-separator: _ #}
+{# @symbol-prefix: Symbol #}
+{# @rule-prefix: Rule #}
 {# @converted-from: C_-_Constants_Only.pgt #}
 {% set idCase = "UPPERCASE" %}
 {% set idSeparator = "_" %}
