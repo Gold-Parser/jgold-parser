@@ -1,0 +1,46 @@
+{# @template-name: Sample 3 - Symbol table and rule table #}
+{# @language: Text #}
+{# @engine-name: None #}
+{# @author: Sample Author #}
+{# @file-extension: txt #}
+{# @notes: The table blocks give the number of items; the loops inside them repeat once per item. #}
+{# @notes: ##SYMBOLS and ##RULES may also stand alone, without their table block. #}
+{# @converted-from: 03-Symbols-And-Rules.pgt #}
+{% set delimiter = "" %}
+{% set idCase = "PROPERCASE" %}
+{% set idSeparator = "_" %}
+{% set idSymbolPrefix = "Symbol" %}
+{% set idRulePrefix = "Rule" %}
+Symbols: {{ symbols | length }}
+
+{% for symbol in symbols %}
+{% set delimiter = "," %}
+  {{ (idSymbolPrefix | Capitalized) ~ idSeparator ~ (symbol.identifier | Capitalized) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") ~ symbol.idPadding }} = {{ symbol.paddedIndex }}{{ loop.last ? " " : delimiter }}  // {{ symbol.name }} (kind {{ symbol.legacyKind }}, type {{ symbol.kind }}) {{ symbol.description }}
+
+{% endfor %}
+
+Rules: {{ rules | length }}
+
+{% for rule in rules %}
+{% set delimiter = "," %}
+  {{ (idRulePrefix | Capitalized) ~ idSeparator ~ (rule.idParts | Capitalized | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") ~ rule.idPaddings[idSeparator | length] }} = {{ rule.paddedIndex }}{{ loop.last ? " " : delimiter }}  // {{ rule.description }}
+
+{% endfor %}
+
+Every rule with its head, its size and the index of each symbol of the body:
+{% for rule in rules %}
+Rule {{ rule.index }} {{ rule.name }} has {{ rule.symbolCount }} symbols, head {{ rule.nonterminalIndex }}
+
+  indexes: {{ rule.symbolIndices | join(delimiter) }}
+
+  one per line:
+{% for ruleSymbol in rule.symbols %}
+    {{ ruleSymbol.index }}
+
+{% endfor %}
+{% endfor %}
+XML form of the descriptions:
+{% for rule in rules %}
+  {{ (rule.description) | XmlEscape }}
+
+{% endfor %}

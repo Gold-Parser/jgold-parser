@@ -1,0 +1,26 @@
+{# @template-name: Sample 4 - Character set table #}
+{# @language: Text #}
+{# @engine-name: None #}
+{# @author: Sample Author #}
+{# @file-extension: txt #}
+{# @notes: ##CHAR-SETS only stands inside ##CHAR-SET-TABLE, and ##CHARS only inside ##CHAR-SETS. #}
+{# @notes: RANGE-CHARS sets what joins the ends of a range; DELIMITER separates the items of a list. #}
+{# @converted-from: 04-Character-Sets.pgt #}
+{% set delimiter = "," %}
+{% set rangeChars = "-" %}
+Character sets: {{ charSets | length }}
+
+{% for charSet in charSets %}
+Set {{ charSet.index }} has {{ charSet.charCount }} characters
+  list      : {{ charSet.chars | join(delimiter) }}
+
+  ranges    : {{ (charSet.rangeParts | join(delimiter)) | replace({"..": rangeChars}) }}
+
+  xml       : {{ charSet.charsXml }}
+
+  one by one:
+{% for code in charSet.chars %}
+    {{ code }}
+
+{% endfor %}
+{% endfor %}

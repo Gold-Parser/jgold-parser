@@ -1,0 +1,37 @@
+{# @template-name: Sample 2 - Parameters and output file #}
+{# @language: Text #}
+{# @engine-name: None #}
+{# @author: Sample Author #}
+{# @file-extension: txt #}
+{# @notes: The ##PARAMETERS block (also written ##PROPERTIES) gives access to the fields of the grammar and to the #}
+{# @notes: generated file. It is not a loop. The ".XML" form of a text variable escapes it for XML. #}
+{# @converted-from: 02-Parameters.pgt #}
+{% set trueValue = "True" %}
+{% set falseValue = "False" %}
+Name             : {{ grammar.name }}
+
+Version          : {{ grammar.version }}
+
+Author           : {{ grammar.author }}
+
+About            : {{ grammar.about }}
+
+Case sensitive   : {{ grammar.caseSensitive ? trueValue : falseValue }}
+
+Start symbol     : {{ grammar.startSymbol }}
+
+
+XML forms        : {{ (grammar.name) | XmlEscape }} / {{ (grammar.version) | XmlEscape }} / {{ (grammar.author) | XmlEscape }} / {{ (grammar.about) | XmlEscape }}
+
+
+Output file path : {{ output.filePath }}
+
+Output path      : {{ output.path }}
+
+Output file      : {{ output.file }}
+
+Output file base : {{ output.fileBase }}
+
+The output file variables also work outside the block: {{ output.file }}
+
+Two percent signs write one: 100%

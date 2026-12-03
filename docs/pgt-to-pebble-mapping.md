@@ -188,7 +188,36 @@ The percent sign is read as GOLD reads it: a name runs to the next `%` or to the
 break*. Pebble drops the newline after a tag, so a line ending in a `{{ ... }}` gets its terminator written twice and
 exactly one survives.
 
+## rule.idPaddings
+
+`rule.idPaddings[idSeparator | length]` picks the trailing spaces that make a rule's constant name as long as the longest one. It is what `%ID.Padded%` becomes for rules when `##ID-USE-RULE-BODY` is true.
+
+**The problem.** A rule's name is built as `prefix + separator + part1 + separator + part2 …`, so its length depends on the separator. For example, `Prod_Addexp_Plus` with separator `_` is longer than `Prod.Addexp.Plus` would be with `.`, and the gap between two rules changes with the number of parts. The longest name, and so each rule's padding, depends on the separator length. The model is built before the template runs and doesn't know the separator, so it can't compute one padding string per rule.
+
+**What the model does.** For every rule, `PebbleModel.addIdPadding` computes the padding once for each separator length from 0 to 8 and stores the results in the list `idPaddings`:
+
+- `idPaddings[0]` is the padding if the separator is empty.
+- `idPaddings[1]` is the padding for a one-character separator such as `_`.
+- `idPaddings[2]` is the padding for a two-character separator, and so on up to 8.
+
+Each entry is a string of spaces, `max(length) - own length`. The length includes the parts, the separators between them, and the ordinal if it is 2 or more. The prefix is left out because it is the same for every rule and so doesn't change the differences.
+
+**What the template does.** `idSeparator | length` is the length of the `##ID-SEPARATOR` value held in the template variable `idSeparator`. That number is used as the list index. With `_` the length is 1, so it reads `rule.idPaddings[1]`. The converted line looks like this:
+
+```
+{{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") ~ rule.idPaddings[idSeparator | length] }}
+```
+
+The name is built first, then the padding is appended, so the next column lines up.
+
+**Limits.**
+- A separator longer than 8 characters has no entry, and Pebble would raise an out-of-range error.
+- If `##ID-USE-RULE-BODY False`, names are only the head plus an ordinal and don't depend on the separator. The converter then uses the plain string `rule.idHeadPadding` instead.
+- Symbols need no list: `symbol.idPadding` is enough, because a symbol name is the prefix, the separator and one identifier.
+- I haven't run this expression in Pebble, so the index-with-a-filter form is untested.
+
 ## Warnings
 
 The converter reports a warning for a `%Name%` that is not a variable. Padding is no longer a warning: `ID.Padded`,
 `Value.Padded` and `Group.Padded` are converted exactly.
+

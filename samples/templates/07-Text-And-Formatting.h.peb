@@ -1,0 +1,27 @@
+{# @template-name: Sample 7 - Text, columns and escaping #}
+{# @language: C #}
+{# @engine-name: None #}
+{# @author: Sample Author #}
+{# @file-extension: h #}
+{# @notes: How plain text, percent signs and columns work. Lines that are not tags are copied; a percent sign starts a #}
+{# @notes: variable name that runs to the next percent sign or to the end of the line. #}
+{# @converted-from: 07-Text-And-Formatting.pgt #}
+{% set idCase = "UPPERCASE" %}
+{% set idSeparator = "_" %}
+{% set idSymbolPrefix = "SYM" %}
+{% set delimiter = "," %}
+/* {{ grammar.name }} {{ grammar.version }} - generated {{ grammar.generatedDate }} by {{ grammar.generatedBy }} */
+#ifndef {{ output.fileBase }}_H
+#define {{ output.fileBase }}_H
+
+/* Col with a column number pads the line with spaces up to that column, so values line up: */
+enum Symbols {
+{% for symbol in symbols %}
+    {{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }}{{ col(34) }}= {{ symbol.index }}{{ loop.last ? " " : delimiter }}  /* {{ symbol.description }} */
+{% endfor %}
+};
+
+/* % is a literal percent sign: 100% done */
+/* A name that is not a variable writes nothing: [] */
+/* Braces are plain text: { } {{ "{" }}{ }} {{ "{" }}# #} */
+#endif

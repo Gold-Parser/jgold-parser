@@ -1,0 +1,29 @@
+{# @template-name: Sample 6 - Lexical groups #}
+{# @language: Text #}
+{# @engine-name: None #}
+{# @author: Sample Author #}
+{# @file-extension: txt #}
+{# @notes: Lexical groups (comments and strings). Use it with a grammar that has groups, such as samples/PasParse-jgold.cgt, or #}
+{# @notes: it lists none. UNSET-VALUE is what a symbol shows when it belongs to no group. #}
+{# @converted-from: 06-Groups.pgt #}
+{% set unsetValue = "-" %}
+{% set delimiter = "," %}
+Groups: {{ groups | length }}
+
+{% for group in groups %}
+Group {{ group.index }} "{{ group.name }}"
+  container symbol {{ group.container }}, starts with {{ group.start }}, ends with {{ group.end }}
+
+  advance mode {{ group.advance }}, ending mode {{ group.ending }}
+
+  nests {{ group.nestingCount }} groups: {{ group.nesting | join(delimiter) }}
+
+{% for nested in group.nestedGroups %}
+    nested {{ nested.position }} = group {{ nested.index }} ({{ nested.name }})
+{% endfor %}
+{% endfor %}
+
+Group of each symbol (padded to the widest group index):
+{% for symbol in symbols %}
+  {{ symbol.paddedIndex }}  group {{ symbol.group | default(unsetValue) }}  [{{ symbol.paddedGroup | default(unsetValue) }}]
+{% endfor %}

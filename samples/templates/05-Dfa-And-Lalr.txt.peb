@@ -1,0 +1,27 @@
+{# @template-name: Sample 5 - DFA and LALR tables #}
+{# @language: Text #}
+{# @engine-name: None #}
+{# @author: Sample Author #}
+{# @file-extension: txt #}
+{# @notes: The parse tables of an engine: the DFA (scanner) and the LALR (parser) states, with their edges and actions. #}
+{# @notes: ##DFA-EDGES goes inside ##DFA-STATES and ##LALR-ACTIONS inside ##LALR-STATES. #}
+{# @converted-from: 05-Dfa-And-Lalr.pgt #}
+DFA: {{ dfaStates | length }} states, start in state {{ grammar.initialDfaState }}
+
+{% for dfaState in dfaStates %}
+State {{ dfaState.index }}: accepts symbol {{ dfaState.acceptIndex }}, {{ dfaState.edgeCount }} edges
+{% for edge in dfaState.edges %}
+  on character set {{ edge.charSetIndex }} go to state {{ edge.target }}
+
+{% endfor %}
+{% endfor %}
+
+LALR: {{ lalrStates | length }} states, start in state {{ grammar.initialLalrState }}
+
+{% for lalrState in lalrStates %}
+State {{ lalrState.index }}: {{ lalrState.actionCount }} actions
+{% for lalrAction in lalrState.actions %}
+  on symbol {{ lalrAction.symbolIndex }} do {{ lalrAction.action }} ({{ lalrAction.actionName }}) value {{ lalrAction.value }}
+
+{% endfor %}
+{% endfor %}

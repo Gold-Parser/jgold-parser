@@ -1,0 +1,44 @@
+{# @template-name: Sample 1 - Header and settings #}
+{# @language: Text #}
+{# @engine-name: None #}
+{# @system-version: N/A #}
+{# @author: Sample Author #}
+{# @file-extension: txt #}
+{# @notes: Every header field and every setting (global value) of the template language. #}
+{# @notes: Header fields only describe the template, except ##FILE-EXTENSION, which names the generated file. #}
+{# @notes: Settings are global and sequential: each one applies from its line to the end of the template, or until #}
+{# @notes: the next line that sets it again. #}
+{# @converted-from: 01-Header-And-Settings.pgt #}
+{% set idCase = "UPPERCASE" %}
+{% set idSeparator = "_" %}
+{% set idSymbolPrefix = "Sym" %}
+{% set idRulePrefix = "Prod" %}
+{% set idUseRuleBody = "True" %}
+{% set delimiter = "," %}
+{% set trueValue = "Yes" %}
+{% set falseValue = "No" %}
+{% set unsetValue = "none" %}
+{% set rangeChars = "-" %}
+Symbols with ID-CASE UPPERCASE, prefix "Sym" and separator "_":
+{% for symbol in symbols %}
+{{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }}{{ loop.last ? " " : delimiter }}
+
+{% endfor %}
+
+Rules named after their head and the terminals of the body (ID-USE-RULE-BODY True):
+{% for rule in rules %}
+{{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }}{{ loop.last ? " " : delimiter }}
+
+{% endfor %}
+
+Rules named after their head only (ID-USE-RULE-BODY False); a number keeps repeated names apart:
+{% set idUseRuleBody = "False" %}
+{% set idCase = "PROPERCASE" %}
+{% for rule in rules %}
+{{ (idRulePrefix | Capitalized) ~ idSeparator ~ (rule.idHead | Capitalized) ~ (rule.idHeadOrdinal > 1 ? rule.idHeadOrdinal : "") }}
+
+{% endfor %}
+
+Boolean values use TRUE-VALUE and FALSE-VALUE:
+Case sensitive = {{ grammar.caseSensitive ? trueValue : falseValue }}
+
