@@ -1,6 +1,7 @@
-##TEMPLATE-NAME 'Delphi - Constants Only'
 ##LANGUAGE 'Delphi'
+##TEMPLATE-NAME 'Constants Only'
 ##ENGINE-NAME 'None'
+##SYSTEM-VERSION 'N/A'
 ##AUTHOR 'Devin Cook' 
 ##FILE-EXTENSION 'pas'
 ##NOTES
@@ -8,8 +9,8 @@ This template creates to set of Delphi enumerated constants for the grammar's sy
 ##END-NOTES
 ##ID-CASE UPPERCASE
 ##ID-SEPARATOR '_'
-##ID-SYMBOL-PREFIX 'Symbol'
-##ID-RULE-PREFIX 'Rule'
+##ID-SYMBOL-PREFIX 'Syn'
+##ID-RULE-PREFIX 'Prod'
 type SymbolConstants = (
 ##SYMBOLS
 ##DELIMITER ','

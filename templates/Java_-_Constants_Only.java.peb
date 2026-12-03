@@ -1,0 +1,29 @@
+{# @template-name: Constants Only #}
+{# @language: Java #}
+{# @engine-name: None #}
+{# @system-version: N/A #}
+{# @author: Devin Cook #}
+{# @file-extension: java #}
+{# @notes: This template creates to set of Java enumerated constants for the grammar's symbols and rules. #}
+{# @converted-from: Java_-_Constants_Only.pgt #}
+{% set delimiter = "" %}
+{% set idCase = "UPPERCASE" %}
+{% set idSeparator = "_" %}
+{% set idSymbolPrefix = "Symbol" %}
+{% set idRulePrefix = "Rule" %}
+public interface SymbolConstants 
+{
+{% for symbol in symbols %}
+   final int {{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }} = {{ symbol.paddedIndex }};  // {{ symbol.description }}
+
+{% endfor %}
+};
+
+public interface RuleConstants
+{
+{% for rule in rules %}
+{% set delimiter = "," %}
+   final int {{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} = {{ rule.paddedIndex }};  // {{ rule.description }}
+
+{% endfor %}
+};

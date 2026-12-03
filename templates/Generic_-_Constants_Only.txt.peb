@@ -1,0 +1,25 @@
+{# @template-name: Generic - Constants Only #}
+{# @language: None #}
+{# @engine-name: None #}
+{# @author: Devin Cook #}
+{# @file-extension: txt #}
+{# @notes: This template creates a simple list the enumerated constants. #}
+{# @converted-from: Generic_-_Constants_Only.pgt #}
+{% set idCase = "Uppercase" %}
+{% set idSeparator = "_" %}
+{% set idSymbolPrefix = "Symbol" %}
+{% set idRulePrefix = "Rule" %}
+Symbols
+=======
+{% for symbol in symbols %}
+{{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }} = {{ symbol.paddedIndex }}  {{ symbol.description }}
+
+{% endfor %}
+
+Rules
+=====
+{% for rule in rules %}
+{{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} = {{ rule.paddedIndex }}  {{ rule.description }}
+
+{% endfor %}
+

@@ -1,0 +1,26 @@
+{# @template-name: Constants Only #}
+{# @language: Delphi #}
+{# @engine-name: None #}
+{# @system-version: N/A #}
+{# @author: Devin Cook #}
+{# @file-extension: pas #}
+{# @notes: This template creates to set of Delphi enumerated constants for the grammar's symbols and rules. #}
+{# @converted-from: Delphi_-_Constants_Only.pgt #}
+{% set delimiter = "" %}
+{% set idCase = "UPPERCASE" %}
+{% set idSeparator = "_" %}
+{% set idSymbolPrefix = "Syn" %}
+{% set idRulePrefix = "Prod" %}
+type SymbolConstants = (
+{% for symbol in symbols %}
+{% set delimiter = "," %}
+   {{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }} = {{ symbol.paddedIndex }}{{ loop.last ? " " : delimiter }} (* {{ symbol.description }} *)
+{% endfor %}
+);
+
+type RuleConstants = (
+{% for rule in rules %}
+{% set delimiter = "," %}
+   {{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} = {{ rule.paddedIndex }}{{ loop.last ? " " : delimiter }} (* {{ rule.description }} *)
+{% endfor %}
+);

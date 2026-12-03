@@ -1,0 +1,18 @@
+{# @template-name: C (ANSI) - Constants Only #}
+{# @language: ANSI C #}
+{# @engine-name: None #}
+{# @author: Devin Cook #}
+{# @file-extension: c #}
+{# @notes: This template creates to set of ANSI C constants for the grammar's symbols and rules. #}
+{# @converted-from: C_-_Constants_Only.pgt #}
+{% set idCase = "UPPERCASE" %}
+{% set idSeparator = "_" %}
+{% set idSymbolPrefix = "Symbol" %}
+{% set idRulePrefix = "Rule" %}
+{% for symbol in symbols %}
+const int {{ (idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : "") }} = {{ symbol.paddedIndex }}; /* {{ symbol.description }} */
+{% endfor %}
+
+{% for rule in rules %}
+const int {{ (idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} = {{ rule.paddedIndex }}; /* {{ rule.description }} */
+{% endfor %}

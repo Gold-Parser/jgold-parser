@@ -70,6 +70,26 @@ record RenderSettings(IdCase idCase, String idSeparator, String symbolPrefix, St
         }
     }
 
+    /**
+     * @param setting an option
+     * @return its current value as the text a {@code ##TAG value} directive would give it
+     */
+    String valueOf(Setting setting) {
+        switch (setting) {
+            case ID_CASE: return idCase.name();
+            case ID_SEPARATOR: return idSeparator;
+            case ID_SYMBOL_PREFIX: return symbolPrefix;
+            case ID_RULE_PREFIX: return rulePrefix;
+            case ID_USE_RULE_BODY: return Boolean.toString(idUseRuleBody);
+            case DELIMITER: return delimiter;
+            case RANGE_CHARS: return rangeChars;
+            case TRUE_VALUE: return trueValue;
+            case FALSE_VALUE: return falseValue;
+            case UNSET_VALUE: return unsetValue;
+            default: throw new IllegalStateException("Unhandled setting " + setting);
+        }
+    }
+
     /** @return the configured text for a boolean value */
     String bool(boolean value) {
         return value ? trueValue : falseValue;

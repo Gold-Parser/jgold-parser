@@ -632,15 +632,26 @@ public final class TestRunner {
         test("loops, variables and delimiters", () -> {
             String out = convert.apply("##FILE-EXTENSION java\n##DELIMITER ','\n##SYMBOLS\n  %Name%%Delimiter%\n##END-SYMBOLS\n").template();
             check(out.contains("{% for symbol in symbols %}") && out.contains("{% endfor %}"), out);
-            check(out.contains("{{ symbol.name }}{{ loop.last ? \" \" : \",\" }}"), out);
+            check(out.contains("{% set delimiter = \",\" %}") && out.contains("{{ symbol.name }}{{ loop.last ? \" \" : delimiter }}"), out);
             eq("java", convert.apply("##FILE-EXTENSION .java\n").outputExtension());
             eq("txt", convert.apply("text\n").outputExtension());
         });
         test("ID settings become filters, prefixes and separators", () -> {
             String out = convert.apply("##ID-CASE UPPERCASE\n##ID-SEPARATOR '_'\n##ID-SYMBOL-PREFIX 'Symbol'\n##ID-RULE-PREFIX 'Rule'\n"
                     + "##SYMBOLS\n%ID%\n##END-SYMBOLS\n##RULES\n%ID%\n##END-RULES\n").template();
-            check(out.contains("\"SYMBOL_\" ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : \"\")"), out);
-            check(out.contains("\"RULE_\" ~ (rule.idParts | Uppercase | join(\"_\")) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : \"\")"), out);
+            check(out.contains("{% set idSymbolPrefix = \"Symbol\" %}") && out.contains("{% set idSeparator = \"_\" %}"), out);
+            check(out.contains("(idSymbolPrefix | Uppercase) ~ idSeparator ~ (symbol.identifier | Uppercase) ~ (symbol.idOrdinal > 1 ? symbol.idOrdinal : \"\")"), out);
+            check(out.contains("(idRulePrefix | Uppercase) ~ idSeparator ~ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : \"\")"), out);
+        });
+        test("header fields become @field comments", () -> {
+            String out = convert.apply("##TEMPLATE-NAME 'C - All'\n##LANGUAGE 'C'\n##ENGINE-NAME 'None'\n##AUTHOR 'A, and B'\n"
+                    + "##FILE-EXTENSION 'c'\n##NOTES\nLine one.\n(Line two.)\n##END-NOTES\n").template();
+            check(out.startsWith("{# @template-name: C - All #}\n{# @language: C #}\n{# @engine-name: None #}\n"
+                    + "{# @author: A, and B #}\n{# @file-extension: c #}\n{# @notes: Line one. #}\n{# @notes: (Line two.) #}\n"), out);
+        });
+        test("settings read before the template sets them get their default", () -> {
+            String out = convert.apply("##SYMBOLS\n%ID%%Delimiter%\n##END-SYMBOLS\n").template();
+            check(out.contains("{% set delimiter = \"\" %}") || !out.contains("loop.last"), out);
         });
         test("text that Pebble would misread is escaped", () -> {
             String text = "a {{ b }} {%%} {# d #} {x} {{{ y\n";   // %% is one literal percent sign

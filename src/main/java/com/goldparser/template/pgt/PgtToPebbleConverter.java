@@ -1,9 +1,12 @@
 package com.goldparser.template.pgt;
 
+import com.goldparser.template.NameWords;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Converts a GOLD program template into an equivalent Pebble template for
@@ -18,8 +21,11 @@ import java.util.Optional;
  *       {@code ##ID-*} settings in effect where the loop starts: the model's identifier fields
  *       ({@code symbol.identifier}, {@code rule.idParts}), the {@code Uppercase}, {@code Lowercase} or
  *       {@code Capitalized} filter for the case, and the ordinal that keeps duplicate names apart;</li>
- *   <li>settings are global and sequential, as in GOLD: {@code ##DELIMITER} written into the template turns
- *       {@code %Delimiter%} into {@code {{ loop.last ? " " : "," }}} from that line on, whichever block it is in;</li>
+ *   <li>the header fields become {@code {# @template-name: ... #}} comments (see {@link PebbleHeader});</li>
+ *   <li>settings are global and sequential, as in GOLD: {@code ##DELIMITER ','} becomes
+ *       {@code {% set delimiter = "," %}} at that line, and everything that depends on a setting reads its variable
+ *       ({@code {{ loop.last ? " " : delimiter }}}, {@code idRulePrefix ~ idSeparator ~ ...}) instead of a copy of
+ *       the value. A setting the template uses before it sets it gets its GOLD default at the top;</li>
  *   <li>{@code %Col:n%} becomes {@code {{ col(n) }}}; {@code %%} is a literal percent sign;</li>
  *   <li>the percent sign is read the way GOLD reads it: it starts a variable name that runs to the next percent
  *       sign or to the end of the line <em>including its line break</em>, and a name that is not a variable
@@ -55,11 +61,10 @@ public final class PgtToPebbleConverter {
     public Result convert(String pgtText, String sourceName) {
         PgtTemplate template = new PgtTemplateParser().parse(pgtText);
         Run run = new Run(template.lineSeparator());
-        run.out.append("{# ").append(template.header().name().isEmpty() ? "Template" : template.header().name())
-                .append(" - converted from ").append(sourceName).append(" by gold-parser-generator pgt2pebble #}")
-                .append(run.newline);
         run.nodes(template.body(), null);
-        return new Result(run.out.toString(), template.header().fileExtension(), run.warnings);
+        String converted = PebbleHeader.render(template.header(), sourceName, run.newline)
+                + run.undefinedSettings() + run.out;
+        return new Result(converted, template.header().fileExtension(), run.warnings);
     }
 
     /**
@@ -76,9 +81,46 @@ public final class PgtToPebbleConverter {
         final String newline;
         /** The settings in effect at this point of the template; global, as in GOLD. */
         RenderSettings settings = RenderSettings.defaults();
+        /** Settings the converted template has set so far, and those it reads before that. */
+        final Set<Setting> defined = EnumSet.noneOf(Setting.class);
+        final Set<Setting> readEarly = EnumSet.noneOf(Setting.class);
 
         Run(String newline) {
             this.newline = newline;
+        }
+
+        /** The text a setting variable holds: prefixes are converted to identifier text, as GOLD does. */
+        private static String settingValue(Setting setting, String value) {
+            boolean prefix = setting == Setting.ID_SYMBOL_PREFIX || setting == Setting.ID_RULE_PREFIX;
+            return prefix && !value.isEmpty() ? NameWords.identifier(value, false) : value;
+        }
+
+        private static boolean insideLoop(Context context) {
+            for (Context c = context; c != null; c = c.parent()) {
+                if (c.variable() != null) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** @return the name of the variable for a setting, which the template must have set by then */
+        private String read(Setting setting) {
+            if (!defined.contains(setting)) {
+                readEarly.add(setting);
+            }
+            return setting.variable();
+        }
+
+        /** @return {@code set} tags giving the default to every setting that is read before the template sets it */
+        String undefinedSettings() {
+            StringBuilder sets = new StringBuilder();
+            RenderSettings defaults = RenderSettings.defaults();
+            for (Setting setting : readEarly) {
+                sets.append("{% set ").append(setting.variable()).append(" = ")
+                        .append(quote(defaults.valueOf(setting))).append(" %}").append(newline);
+            }
+            return sets.toString();
         }
 
         void warn(String message) {
@@ -94,6 +136,12 @@ public final class PgtToPebbleConverter {
                 } else if (node instanceof PgtTemplate.SettingDirective) {
                     PgtTemplate.SettingDirective d = (PgtTemplate.SettingDirective) node;
                     settings = settings.with(d.setting(), d.value());
+                    if (insideLoop(context)) {
+                        read(d.setting());      // Pebble may drop a variable set in a loop: define it outside too
+                    }
+                    defined.add(d.setting());
+                    out.append("{% set ").append(d.setting().variable()).append(" = ")
+                            .append(quote(settingValue(d.setting(), d.value()))).append(" %}").append(newline);
                 } else {
                     block((PgtTemplate.Block) node, context);
                 }
@@ -239,7 +287,7 @@ public final class PgtToPebbleConverter {
                             "actionname", "actionName", "action.name", "actionName", "value", "value");
                 case GROUPS:
                     if (key.equals("nestinglist")) {
-                        return Optional.of(v + ".nesting | join(" + quote(settings.delimiter()) + ")");
+                        return Optional.of(v + ".nesting | join(" + read(Setting.DELIMITER) + ")");
                     }
                     return field(v, key, "index", "index", "name", "name", "container", "container",
                             "start", "start", "end", "end", "advance", "advance", "ending", "ending",
@@ -253,10 +301,10 @@ public final class PgtToPebbleConverter {
         private Optional<String> symbol(Context c, String key) {
             String v = c.variable();
             switch (key) {
-                case "id": return Optional.of(identifier(v, false, c.entry(), c.entry().symbolPrefix()));
-                case "id.padded": return Optional.of(unpadded(identifier(v, false, c.entry(), c.entry().symbolPrefix())));
-                case "group": return Optional.of(v + ".group | default(" + quote(settings.unsetValue()) + ")");
-                case "group.padded": return Optional.of(v + ".paddedGroup | default(" + quote(settings.unsetValue()) + ")");
+                case "id": return Optional.of(identifier(v, false, c.entry(), Setting.ID_SYMBOL_PREFIX));
+                case "id.padded": return Optional.of(unpadded(identifier(v, false, c.entry(), Setting.ID_SYMBOL_PREFIX)));
+                case "group": return Optional.of(v + ".group | default(" + read(Setting.UNSET_VALUE) + ")");
+                case "group.padded": return Optional.of(v + ".paddedGroup | default(" + read(Setting.UNSET_VALUE) + ")");
                 default:
                     return field(v, key, "index", "index", "value", "index", "value.padded", "paddedIndex",
                             "name", "name", "kind", "legacyKind", "type", "kind", "description", "description");
@@ -266,9 +314,9 @@ public final class PgtToPebbleConverter {
         private Optional<String> rule(Context c, String key) {
             String v = c.variable();
             switch (key) {
-                case "id": return Optional.of(identifier(v, true, c.entry(), c.entry().rulePrefix()));
-                case "id.padded": return Optional.of(unpadded(identifier(v, true, c.entry(), c.entry().rulePrefix())));
-                case "symbollist": return Optional.of(v + ".symbolIndices | join(" + quote(settings.delimiter()) + ")");
+                case "id": return Optional.of(identifier(v, true, c.entry(), Setting.ID_RULE_PREFIX));
+                case "id.padded": return Optional.of(unpadded(identifier(v, true, c.entry(), Setting.ID_RULE_PREFIX)));
+                case "symbollist": return Optional.of(v + ".symbolIndices | join(" + read(Setting.DELIMITER) + ")");
                 default:
                     return field(v, key, "index", "index", "value", "index", "value.padded", "paddedIndex",
                             "description", "description", "name", "name", "nonterminalindex", "nonterminalIndex",
@@ -289,8 +337,8 @@ public final class PgtToPebbleConverter {
                 case "author": return Optional.of("grammar.author");
                 case "about": return Optional.of("grammar.about");
                 case "casesensitive":
-                    return Optional.of("grammar.caseSensitive ? " + quote(settings.trueValue()) + " : "
-                            + quote(settings.falseValue()));
+                    return Optional.of("grammar.caseSensitive ? " + read(Setting.TRUE_VALUE) + " : "
+                            + read(Setting.FALSE_VALUE));
                 case "startsymbol": return Optional.of("grammar.startSymbol");
                 case "characterset": return Optional.of("grammar.characterSet");
                 case "charactermapping": return Optional.of("grammar.characterMapping");
@@ -301,13 +349,12 @@ public final class PgtToPebbleConverter {
         }
 
         private Optional<String> charSet(String v, String key) {
-            String separator = quote(settings.delimiter());
+            String separator = read(Setting.DELIMITER);
             switch (key) {
                 case "chars.list": return Optional.of(v + ".chars | join(" + separator + ")");
                 case "chars.rangelist": {
                     String joined = v + ".rangeParts | join(" + separator + ")";
-                    return Optional.of(settings.rangeChars().equals("..") ? joined
-                            : "(" + joined + ") | replace({\"..\": " + quote(settings.rangeChars()) + "})");
+                    return Optional.of("(" + joined + ") | replace({\"..\": " + read(Setting.RANGE_CHARS) + "})");
                 }
                 case "chars.xml": return Optional.of(v + ".charsXml");
                 default: return field(v, key, "index", "index", "charcount", "charCount");
@@ -331,26 +378,31 @@ public final class PgtToPebbleConverter {
         // ----- identifiers, delimiters, literals -------------------------------------------------------
 
         /**
-         * The Pebble form of {@code %ID%}, built the way {@link IdentifierGenerator} builds the name: the converted
-         * prefix and separator written out, then the identifier text from the model ({@code symbol.identifier}, or
+         * The Pebble form of {@code %ID%}, built the way {@link IdentifierGenerator} builds the name: the prefix and
+         * separator variables, then the identifier text from the model ({@code symbol.identifier}, or
          * {@code rule.idParts} joined by the separator, or only {@code rule.idHead} when rule bodies are off) in the
          * {@code ##ID-CASE}, and the ordinal that keeps duplicates apart (appended with no separator, only when it
-         * is 2 or more). The settings are those in effect where the loop started, as in GOLD.
+         * is 2 or more). Whether there is a prefix and which case applies are those in effect where the loop
+         * started, as in GOLD; the separator and prefix text are read from their variables.
          */
-        private static String identifier(String variable, boolean rule, RenderSettings s, String rawPrefix) {
+        private String identifier(String variable, boolean rule, RenderSettings s, Setting prefixSetting) {
             String filter = caseFilter(s.idCase());
+            boolean prefixed = !s.valueOf(prefixSetting).isEmpty();
+            boolean joined = rule && s.idUseRuleBody();
+            String separator = prefixed || joined ? read(Setting.ID_SEPARATOR) : "";
             String ordinal = variable + (rule && !s.idUseRuleBody() ? ".idHeadOrdinal" : ".idOrdinal");
             String body;
             if (!rule) {
                 body = "(" + variable + ".identifier" + filter + ")";
             } else if (s.idUseRuleBody()) {
-                body = "(" + variable + ".idParts" + filter + " | join(" + quote(s.idSeparator()) + "))";
+                body = "(" + variable + ".idParts" + filter + " | join(" + separator + "))";
             } else {
                 body = "(" + variable + ".idHead" + filter + ")";
             }
-            String prefix = IdentifierGenerator.prefix(s, rawPrefix);
-            return (prefix.isEmpty() ? "" : quote(prefix) + " ~ ") + body
-                    + " ~ (" + ordinal + " > 1 ? " + ordinal + " : \"\")";
+            String prefix = !prefixed ? ""
+                    : (filter.isEmpty() ? read(prefixSetting) : "(" + read(prefixSetting) + filter + ")")
+                    + " ~ " + separator + " ~ ";
+            return prefix + body + " ~ (" + ordinal + " > 1 ? " + ordinal + " : \"\")";
         }
 
         /** The filter that applies an {@link IdCase} to identifier text. GOLD's camel case is all lower case. */
@@ -369,7 +421,7 @@ public final class PgtToPebbleConverter {
             if (d.isEmpty()) {
                 return "";
             }
-            return "loop.last ? " + quote(" ".repeat(d.length())) + " : " + quote(d);
+            return "loop.last ? " + quote(" ".repeat(d.length())) + " : " + read(Setting.DELIMITER);
         }
 
         /** A Pebble string literal; Pebble has no escapes, so the quote character not used by the text is chosen. */

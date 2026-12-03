@@ -53,13 +53,13 @@ wchar_t *LoadInputFile(char *FileName, long *InputSize) {
   /* Open the file. */
   Fin = fopen(FileName, "rb");
   if (Fin == NULL) {
-    fprintf(stdout, "Could not open input file: %s\n", FileName);
+    fprintf(stdout, "Could not open input file: %%s\n", FileName);
     return (NULL);
   }
 
   /* Get the size of the file. */
   if (fstat(fileno(Fin), &statbuf) != 0) {
-    fprintf(stdout, "Could not stat() the input file: %s\n", FileName);
+    fprintf(stdout, "Could not stat() the input file: %%s\n", FileName);
     fclose(Fin);
     return (NULL);
   }
@@ -67,7 +67,7 @@ wchar_t *LoadInputFile(char *FileName, long *InputSize) {
   /* Allocate memory for the input. */
   InputBuf = (char *)malloc(statbuf.st_size + 1);
   if (InputBuf == NULL) {
-    fprintf(stdout, "Not enough memory to load the file: %s\n", FileName);
+    fprintf(stdout, "Not enough memory to load the file: %%s\n", FileName);
     fclose(Fin);
     return (NULL);
   }
@@ -81,7 +81,7 @@ wchar_t *LoadInputFile(char *FileName, long *InputSize) {
 
   /* Exit if there was an error while reading the file. */
   if (BytesRead != (size_t)statbuf.st_size) {
-    fprintf(stdout, "Error while reading input file: %s\n", FileName);
+    fprintf(stdout, "Error while reading input file: %%s\n", FileName);
     free(InputBuf);
     return (NULL);
   }
@@ -124,7 +124,7 @@ void ReadableString(wchar_t *Input, char *Output, long int Width) {
         *Output++ = (char)*Input;
     } else {
       if (Width > 6) {
-        sprintf(s1, "[%04X]", (unsigned int)*Input);
+        sprintf(s1, "[%%04X]", (unsigned int)*Input);
         char *p = s1;
         while (*p)
           *Output++ = *p++;
@@ -139,16 +139,16 @@ void ShowErrorMessage(struct TokenStruct *Token, char *Message) {
   char s1[BUFSIZ];
 
   if (Token == NULL) {
-    fprintf(stdout, "%s.\n", Message);
+    fprintf(stdout, "%%s.\n", Message);
     return;
   }
   if (Token->Data == NULL) {
-    fprintf(stdout, "%s at line %ld column %ld.\n", Message, Token->Line,
+    fprintf(stdout, "%%s at line %%ld column %%ld.\n", Message, Token->Line,
             Token->Column);
     return;
   }
   ReadableString(Token->Data, s1, BUFSIZ);
-  fprintf(stdout, "%s at line %ld column %ld: %s\n", Message, Token->Line,
+  fprintf(stdout, "%%s at line %%ld column %%ld: %%s\n", Message, Token->Line,
           Token->Column, s1);
 }
 
@@ -217,7 +217,7 @@ char *Interpret(struct TokenStruct *Token, int Debug, int Indent) {
       ShowIndent(Indent);
       if (Token->Data != NULL) {
         ReadableString(Token->Data, s1, BUFSIZ);
-        fprintf(stdout, "%s\n", s1);
+        fprintf(stdout, "%%s\n", s1);
       }
     }
     if (Token->Data == NULL)
@@ -233,7 +233,7 @@ char *Interpret(struct TokenStruct *Token, int Debug, int Indent) {
   /* Call the rule and return the result. */
   if (Debug > 0) {
     ShowIndent(Indent);
-    fprintf(stdout, "%S\n",
+    fprintf(stdout, "%%ls\n",
             Grammar.RuleArray[Token->ReductionRule].Description);
   }
   return (RuleJumpTable[Token->ReductionRule](Token, Debug, Indent + 1));

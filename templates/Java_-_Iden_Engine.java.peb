@@ -1,0 +1,151 @@
+{# @template-name: Program and rule handler shell #}
+{# @language: Java #}
+{# @engine-name: Iden Java Engine #}
+{# @system-version: 5.0 #}
+{# @author: Ralph Iden #}
+{# @file-extension: java #}
+{# @notes: This template creates a skeleton program for Ralph Iden's Java GOLD Parser Engine. #}
+{# @converted-from: Java_-_Iden_Engine.pgt #}
+{% set idCase = "UPPERCASE" %}
+{% set idSeparator = "_" %}
+
+// Cut and paste the following Rule Handler blocks into individual Java files.
+
+{% for rule in rules %}
+//=========================================================================
+//RULE HANDLER CLASS BEGINS ===============================================
+//=========================================================================
+
+import com.creativewidgetworks.goldparser.engine.ParserException;
+import com.creativewidgetworks.goldparser.engine.Reduction;
+import com.creativewidgetworks.goldparser.parser.GOLDParser;
+import com.creativewidgetworks.goldparser.parser.ProcessRule;
+
+// Note: More than one rule can be mapped per class. Simply append
+// a comma to each quoted production description except for the last.
+@ProcessRule(rule={
+    "{{ rule.description }}"    
+})
+
+/**
+ * Rule handler for the {{ (rule.idParts | Uppercase | join(idSeparator)) ~ (rule.idOrdinal > 1 ? rule.idOrdinal : "") }} rule.
+ */
+public class RuleHandler{{ rule.index }} extends Reduction {
+    private GOLDParser theParser;
+
+    public RuleHandler{{ rule.index }}(GOLDParser parser) {
+        theParser = parser;  // Save so execute() has access.
+        Reduction reduction = parser.getCurrentReduction();
+        if (reduction != null) {
+            // Example block that ensures at least 1 parameter is provided, but not more than 2.
+            if (reduction.size() > 0 && reduction.size() < 3) { 
+                // Insert your code here
+            } else {
+                parser.raiseParserException("Wrong number of parameters: expected 1..2, but got " + reduction.size() + ".");
+            }
+        } else {
+            parser.raiseParserException(getClass().getSimpleName() + " expected to find a current reduction object.");
+        }          
+    }
+
+    @Override
+    public void execute() throws ParserException {
+        // Insert your code here
+    }
+}
+
+//=========================================================================
+//RULE HANDLER CLASS ENDS =================================================
+//=========================================================================
+
+{% endfor %}
+
+
+//=========================================================================
+// MAIN PROGRAM SHELL BEGINS ==============================================
+//=========================================================================
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+
+import com.creativewidgetworks.goldparser.engine.ParserException;
+import com.creativewidgetworks.goldparser.parser.GOLDParser;
+
+/**
+ * An interpreter for the {{ grammar.name }} language. Source files can be executed and parse
+ * trees can be generated from the input stream.
+ */
+public class {{ grammar.name }} {
+    
+    /**
+     * Executes a program written in {{ grammar.name }}.
+     * @param sourceCode to interpret
+     * @param wantTree true if the parse tree should be generated
+     * @return parse tree if generate parse tree open is set
+     */
+    public String executeProgram(String sourceCode, boolean wantTree) throws IOException {
+        // Use the compiled grammar file inside the jar
+        GOLDParser parser = new GOLDParser(
+            new FileInputStream("{{ grammar.name }}.egt"),             // compiled grammar table
+            "{{ grammar.name }}",                                      // rule handler package (fully qualified package)
+            true);                                         // trim reductions
+        
+        // Controls whether or not a parse tree is returned or the program executed.
+        parser.setGenerateTree(wantTree);
+        
+        String tree = null;
+        try {
+            // Parse the source statements to see if it is syntactically correct
+            boolean parsedWithoutError = parser.parseSourceStatements(sourceCode);
+
+            // Holds the parse tree if setGenerateTree(true) was called
+            tree = parser.getParseTree();
+            
+            // Either execute the code or print any error message
+            if (parsedWithoutError) {
+                parser.getCurrentReduction().execute();
+            } else {
+                System.out.println(parser.getErrorMessage());
+            }
+        } catch (ParserException e) {
+            System.out.println(e.getMessage());
+            e.printStackTrace();
+        }
+
+        return tree;
+    }
+
+    /*----------------------------------------------------------------------------*/
+    
+    /**
+     * Load a source file to be interpreted by the engine.  
+     * @param filename of a source file
+     * @return source code to be interpreted
+     * @throws IOException 
+     */
+    public String loadSourceFile(String filename) throws IOException {
+        File file = new File(filename);
+        FileInputStream fis = new FileInputStream(file);
+        byte[] buf = new byte[(int)file.length()];
+        fis.read(buf);
+        fis.close();
+        return new String(buf);
+    }
+   
+    /*----------------------------------------------------------------------------*/
+    
+    public static void main(String[] args) throws Exception {
+        if (args.length > 0) {
+            {{ grammar.name }} parser = new {{ grammar.name }}();
+            String source = parser.loadSourceFile(args[0]);
+            boolean wantTree = args.length > 1 && args[1].equalsIgnoreCase("-tree");
+            String tree = parser.executeProgram(source, wantTree);
+            if (wantTree) {
+                System.out.println(tree);
+            }
+        } else {
+            System.out.println("Usage: java -cp .;./goldengine.jar {{ grammar.name }} <sourcefile> [-tree]");
+        }
+    }
+}
