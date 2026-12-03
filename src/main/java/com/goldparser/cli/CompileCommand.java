@@ -34,13 +34,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/** {@code compile}: GOLD {@code .grm} grammar to compiled tables ({@code .cgt}, {@code .egt} or {@code .json}). */
+/**
+ * {@code compile}: GOLD {@code .grm} grammar to compiled tables ({@code .cgt}, {@code .egt} or {@code .json}).
+ * {@link #gold()} gives the {@code gold} variant: the same command with GOLD imitation and the {@code shift} conflict policy always on.
+ */
 public final class CompileCommand implements Command {
-    private static final Set<String> VALUE_OPTIONS = Set.of("-o", "--output", "--conflicts", "--format");
-    private static final Set<String> FLAGS = Set.of("-v", "--verbose", "--minimize", "--json-diagnostics", "--gold", "--dot");
     private static final String DEFAULT_FORMAT = "cgt";
 
     private final SerializationRegistry formats;
+    private final Variant variant;
 
     /** Creates the command with the built-in table formats. */
     public CompileCommand() {
@@ -49,36 +51,85 @@ public final class CompileCommand implements Command {
 
     /** @param formats the table formats this command can write */
     public CompileCommand(SerializationRegistry formats) {
+        this(formats, Variant.STANDARD);
+    }
+
+    private CompileCommand(SerializationRegistry formats, Variant variant) {
         this.formats = formats;
+        this.variant = variant;
+    }
+
+    /** @return the {@code gold} command: {@code compile} that always imitates GOLD, without {@code --gold} and {@code --conflicts} */
+    public static CompileCommand gold() {
+        return gold(SerializationRegistry.withDefaults());
+    }
+
+    /**
+     * @param formats the table formats the command can write
+     * @return the {@code gold} command
+     */
+    public static CompileCommand gold(SerializationRegistry formats) {
+        return new CompileCommand(formats, Variant.GOLD);
+    }
+
+    /** What sets {@code compile} and {@code gold} apart: name, and which options they accept. */
+    private enum Variant {
+        STANDARD("compile", "Compile a GOLD .grm grammar to a .cgt|.egt file", true, "strict"),
+        GOLD("gold", "Compile a GOLD .grm grammar GOLD-style (compile --gold --conflicts shift)", false, "shift");
+
+        private final String commandName;
+        private final String description;
+        private final boolean configurable;   // accepts --gold and --conflicts
+        private final String conflictPolicy;  // used when --conflicts is absent or not accepted
+
+        Variant(String commandName, String description, boolean configurable, String conflictPolicy) {
+            this.commandName = commandName;
+            this.description = description;
+            this.configurable = configurable;
+            this.conflictPolicy = conflictPolicy;
+        }
+
+        Set<String> valueOptions() {
+            return configurable ? Set.of("-o", "--output", "--conflicts", "--format") : Set.of("-o", "--output", "--format");
+        }
+
+        Set<String> flags() {
+            Set<String> common = Set.of("-v", "--verbose", "--minimize", "--json-diagnostics", "--dot");
+            if (!configurable) {
+                return common;
+            }
+            Set<String> all = new java.util.HashSet<>(common);
+            all.add("--gold");
+            return Set.copyOf(all);
+        }
     }
 
     @Override
     public String name() {
-        return "compile";
+        return variant.commandName;
     }
 
     @Override
     public String description() {
-        return "Compile a GOLD .grm grammar to a .cgt|.egt file";
+        return variant.description;
     }
 
     @Override
     public String help() {
         return """
-                Usage: %s compile <grammar.grm> [options]
+                Usage: %1$s %2$s <grammar.grm> [options]
 
                 Compiles a GOLD meta-language grammar into DFA and LALR(1) tables and writes them as a
                 Compiled Grammar Table (.cgt, GOLD v1.0), Enhanced Grammar Tables (.egt, GOLD v5.0) or
                 JSON (.json) file.
+                {{gold-intro}}
 
                 Options:
                   -o, --output <file>    Output file. Its extension selects the format (.cgt, .egt or .json).
                                          Default: the grammar name with the extension of the chosen format.
                   --format <name>        cgt, egt or json. Overrides the extension of --output and names the
                                          default output file. Default: cgt, unless --output says otherwise.
-                  --conflicts <policy>   How to settle LALR conflicts (default: strict)
-                                           strict  every conflict is an error, as in GOLD
-                                           shift   shift beats reduce; earlier production wins reduce/reduce
+                {{conflicts}}
                   --minimize             Merge lexer DFA states that cannot be told apart. The lexer behaves exactly
                                          the same (including where it reports errors) with a smaller table.
                   --json-diagnostics     Report errors and warnings on standard error as one line of JSON
@@ -89,13 +140,7 @@ public final class CompileCommand implements Command {
                                         ('<output>.dfa.dot', start state marked, accepting states named by their
                                         terminal) and the LALR state graph ('<output>.lalr.dot': shift and goto
                                         edges, reduce rules in boxes with their lookaheads)
-                  --gold                Imitate GOLD's output as closely as possible
-                                         Sorts the symbol table like GOLD Parser Builder (end of file, error, noise,
-                                         groups, terminals, nonterminals; each sorted by name, case-insensitively,
-                                         with '-' before '('), numbers the DFA states depth first, and for .egt
-                                         writes GOLD's property records. Rules keep their order in the grammar.
-                                         Use generated constants instead of fixed indices: renaming or adding
-                                         symbols or rules changes the numbers.
+                {{gold}}
                   -v, --verbose          Report each compilation stage
                   -h, --help             Show this help
 
@@ -103,19 +148,47 @@ public final class CompileCommand implements Command {
                 keeps going after an error, so one run lists the problems of several definitions.
 
                 Exit codes: 0 success, 1 compilation failed, 2 invalid usage.
-                """.formatted(CommandLineRunner.PROGRAM);
+                """.formatted(CommandLineRunner.PROGRAM, name())
+                .replace("{{gold-intro}}\n", variant.configurable ? "" : GOLD_INTRO)
+                .replace("{{conflicts}}\n", variant.configurable ? CONFLICTS_HELP : "")
+                .replace("{{gold}}\n", variant.configurable ? GOLD_HELP : "");
     }
+
+    private static final String GOLD_INTRO = """
+
+            The output imitates GOLD's: symbols sorted like GOLD Parser Builder, DFA states numbered depth first
+            and, for .egt, GOLD's property records. Use generated constants instead of fixed indices: renaming
+            or adding symbols or rules changes the numbers. LALR conflicts are settled with the 'shift' policy:
+            shift beats reduce; the earlier production wins reduce/reduce.
+            This is 'compile --gold --conflicts shift'; --gold and --conflicts are not available.
+            """;
+
+    private static final String CONFLICTS_HELP = """
+              --conflicts <policy>   How to settle LALR conflicts (default: strict)
+                                       strict  every conflict is an error, as in GOLD
+                                       shift   shift beats reduce; earlier production wins reduce/reduce
+            """;
+
+    private static final String GOLD_HELP = """
+              --gold                Imitate GOLD's output as closely as possible
+                                     Sorts the symbol table like GOLD Parser Builder (end of file, error, noise,
+                                     groups, terminals, nonterminals; each sorted by name, case-insensitively,
+                                     with '-' before '('), numbers the DFA states depth first, and for .egt
+                                     writes GOLD's property records. Rules keep their order in the grammar.
+                                     Use generated constants instead of fixed indices: renaming or adding
+                                     symbols or rules changes the numbers.
+            """;
 
     @Override
     public int execute(List<String> args, PrintStream out, PrintStream err) throws IOException {
-        Arguments parsed = Arguments.parse(args, VALUE_OPTIONS, FLAGS);
+        Arguments parsed = Arguments.parse(args, variant.valueOptions(), variant.flags());
         Path input = Path.of(parsed.singlePositional("grammar file"));
         Optional<Path> explicitOutput = parsed.value("-o", "--output").map(Path::of);
         SerializationStrategy format = chooseFormat(explicitOutput, parsed.value("--format"));
         Path output = explicitOutput.orElseGet(() -> defaultOutput(input, format));
-        ConflictResolutionStrategy strategy = strategy(parsed.value("--conflicts").orElse("strict"));
+        ConflictResolutionStrategy strategy = strategy(parsed.value("--conflicts").orElse(variant.conflictPolicy));
         boolean verbose = parsed.flag("-v", "--verbose");
-        boolean gold = parsed.flag("--gold");
+        boolean gold = !variant.configurable || parsed.flag("--gold");
         SerializationStrategy writer = gold && format instanceof EgtSerializationStrategy egt
                 ? egt.withGoldProperties() : format;
 

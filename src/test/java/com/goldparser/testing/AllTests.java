@@ -5,6 +5,7 @@ import com.goldparser.cli.FmtCommandTest;
 import com.goldparser.cli.LintCommandTest;
 import com.goldparser.cli.CompileCommandErrorReportTest;
 import com.goldparser.cli.CompileCommandDotTest;
+import com.goldparser.cli.GoldCommandTest;
 import com.goldparser.cli.ParseCommandTest;
 import com.goldparser.format.TextFileSourceTest;
 import com.goldparser.cli.CompileCommandMultipleErrorsTest;
@@ -45,6 +46,7 @@ public final class AllTests {
                 + GrammarMultipleErrorsTest.run()
                 + CompileCommandErrorReportTest.run()
                 + CompileCommandDotTest.run()
+                + GoldCommandTest.run()
                 + ParseCommandTest.run()
                 + TextFileSourceTest.run()
                 + Cgt2GrmTest.run()

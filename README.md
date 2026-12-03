@@ -24,6 +24,7 @@ bin/gold-parser-generator compile samples/calc.grm -o calc.cgt [--conflicts shif
 bin/gold-parser-generator compile samples/calc.grm -o calc.egt          # the extension selects the format
 bin/gold-parser-generator compile samples/calc.grm --format egt         # -> calc.egt next to the grammar
 bin/gold-parser-generator compile samples/dlex.grm --minimize           # merge indistinguishable lexer states
+bin/gold-parser-generator gold samples/calc.grm -o calc.egt             # = compile --gold --conflicts shift
 bin/gold-parser-generator dump calc.cgt|calc.egt [-o calc.txt] [-p] [-n]
 bin/gold-parser-generator cgt2grm calc.cgt|calc.egt [-o calc.grm|-] [--force] [--no-comments]
 bin/gold-parser-generator lint samples/calc.grm [--skip left-recursion] [--json-diagnostics]

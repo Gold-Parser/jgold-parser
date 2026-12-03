@@ -20,6 +20,7 @@ public final class CommandRegistry {
     public static CommandRegistry withDefaults() {
         return new CommandRegistry()
                 .register(new CompileCommand())
+                .register(CompileCommand.gold())
                 .register(new CompileAllCommand())
                 .register(new DumpCommand())
                 .register(new Cgt2GrmCommand())
