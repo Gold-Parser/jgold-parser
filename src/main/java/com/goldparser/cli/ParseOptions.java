@@ -21,8 +21,7 @@ record ParseOptions(Optional<Path> language, LanguageLocator locator, Optional<S
         return new ParseOptions(
                 parsed.value("-l", "--lang").map(Path::of),
                 LanguageLocator.forOption(parsed.value("--lang-dir")),
-                parsed.value("--ext").map(e -> e.startsWith(".") ? e.substring(1) : e)
-                        .map(e -> e.toLowerCase(java.util.Locale.ROOT)),
+                SourceFiles.normalizeExtension(parsed.value("--ext")),
                 parsed.flag("--json-diagnostics"),
                 parsed.flag("--debug"),
                 parsed.flag("-p", "--print"));

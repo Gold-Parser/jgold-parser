@@ -28,6 +28,7 @@ public final class CommandRegistry {
                 .register(new LintCommand())
                 .register(new FmtCommand())
                 .register(new ParseCommand())
+                .register(new LexCommand())
                 .register(new LspCommand())
                 .register(new SkeletonCommand())
                 .register(new Pgt2PebbleCommand());

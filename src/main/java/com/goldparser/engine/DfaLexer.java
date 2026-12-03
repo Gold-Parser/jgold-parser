@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Longest-match tokenizer driven by the grammar's DFA tables, including GOLD lexical groups (block and line
@@ -29,6 +30,7 @@ public final class DfaLexer implements LexicalAnalysis {
     private final int[][] lo;
     private final int[][] hi;
     private final int[][] target;
+    private Consumer<Lexeme> lexemeListener;
     private int offset;
     private int line = 1;
     private int column = 1;
@@ -63,6 +65,18 @@ public final class DfaLexer implements LexicalAnalysis {
                 target[s][i] = entries.get(i)[2];
             }
         }
+    }
+
+    /**
+     * Reports what the lexer consumes without returning it as a token: noise, and the parts of lexical groups
+     * such as comments. Groups left open at the end of input are not reported, as they come back as one Error token.
+     *
+     * @param listener receives each lexeme, before the token that follows it is returned
+     * @return this lexer
+     */
+    public DfaLexer onLexeme(Consumer<Lexeme> listener) {
+        this.lexemeListener = listener;
+        return this;
     }
 
     private Position position() {
@@ -137,7 +151,12 @@ public final class DfaLexer implements LexicalAnalysis {
             }
             Symbol sym = grammar.symbol(m.symbol());
             switch (sym.kind()) {
-                case NOISE -> advance(m.length());
+                case NOISE -> {
+                    advance(m.length());
+                    if (lexemeListener != null) {
+                        lexemeListener.accept(lexeme(sym, null, offset - m.length(), start));
+                    }
+                }
                 case TERMINAL -> {
                     String text = input.subSequence(offset, offset + m.length()).toString();
                     advance(m.length());
@@ -165,6 +184,11 @@ public final class DfaLexer implements LexicalAnalysis {
         }
     }
 
+    private Lexeme lexeme(Symbol symbol, LexicalGroup group, int from, Position start) {
+        return new Lexeme(symbol, input.subSequence(from, offset).toString(), start, position(),
+                Optional.ofNullable(group));
+    }
+
     private static boolean isLineBreak(char c) {
         return c == '\n' || c == '\r';
     }
@@ -175,8 +199,8 @@ public final class DfaLexer implements LexicalAnalysis {
      */
     private Token readGroup(LexicalGroup first, Match startMatch, Position startPos) {
         StringBuilder text = new StringBuilder();
-        text.append(input, offset, offset + startMatch.length());
-        advance(startMatch.length());
+        GroupTrace trace = new GroupTrace();
+        take(startMatch, first, text, trace);
         Deque<LexicalGroup> stack = new ArrayDeque<>();
         stack.push(first);
         while (!stack.isEmpty()) {
@@ -196,8 +220,7 @@ public final class DfaLexer implements LexicalAnalysis {
             if (m != null) {
                 if (m.symbol() == cur.endSymbol()) {
                     if (cur.ending() == EndingMode.CLOSED) {
-                        text.append(input, offset, offset + m.length());
-                        advance(m.length());
+                        take(m, cur, text, trace);
                     }
                     stack.pop();
                     continue;
@@ -205,23 +228,84 @@ public final class DfaLexer implements LexicalAnalysis {
                 Optional<LexicalGroup> nested = grammar.groupByStart(m.symbol());
                 if (nested.isPresent() && cur.nesting().contains(grammar.groups().indexOf(nested.get()))) {
                     stack.push(nested.get());
-                    text.append(input, offset, offset + m.length());
-                    advance(m.length());
+                    take(m, nested.get(), text, trace);
                     continue;
                 }
                 if (cur.advance() == AdvanceMode.TOKEN) {
-                    text.append(input, offset, offset + m.length());
-                    advance(m.length());
+                    take(m, cur, text, trace);
                     continue;
                 }
             }
+            trace.beginText(cur);
             text.append(input.charAt(offset));
             advance(1);
         }
+        trace.report();
         int container = first.containerSymbol();
         if (container < 0 || grammar.symbol(container).kind() == com.goldparser.model.SymbolKind.NOISE) {
             return null;
         }
         return tokens.createToken(grammar.symbol(container), text.toString(), startPos, position());
+    }
+
+    /** Consumes a matched symbol as part of a group. */
+    private void take(Match m, LexicalGroup group, StringBuilder text, GroupTrace trace) {
+        trace.endText();
+        Position start = position();
+        int from = offset;
+        text.append(input, offset, offset + m.length());
+        advance(m.length());
+        if (lexemeListener != null) {
+            trace.add(lexeme(grammar.symbol(m.symbol()), group, from, start));
+        }
+    }
+
+    /**
+     * Remembers the lexemes of a group while it is read, so that they are reported only if the group closes
+     * properly. Characters that match no symbol of their own are gathered into one lexeme per run, labelled with
+     * the group's container symbol.
+     */
+    private final class GroupTrace {
+        private final List<Lexeme> lexemes = new ArrayList<>();
+        private LexicalGroup textGroup;
+        private int textFrom;
+        private Position textStart;
+
+        void add(Lexeme lexeme) {
+            lexemes.add(lexeme);
+        }
+
+        /** Notes that the next character is plain group text. */
+        void beginText(LexicalGroup group) {
+            if (lexemeListener == null) {
+                return;
+            }
+            if (textGroup != group) {
+                endText();
+            }
+            if (textGroup == null) {
+                textGroup = group;
+                textFrom = offset;
+                textStart = position();
+            }
+        }
+
+        /** Closes the run of plain text, if one is open. */
+        void endText() {
+            if (textGroup == null) {
+                return;
+            }
+            int container = textGroup.containerSymbol() >= 0 ? textGroup.containerSymbol() : textGroup.startSymbol();
+            add(lexeme(grammar.symbol(container), textGroup, textFrom, textStart));
+            textGroup = null;
+        }
+
+        /** Hands everything collected to the listener. */
+        void report() {
+            endText();
+            if (lexemeListener != null) {
+                lexemes.forEach(lexemeListener);
+            }
+        }
     }
 }

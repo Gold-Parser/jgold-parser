@@ -51,6 +51,11 @@ final class LanguageLocator {
                 .findFirst();
     }
 
+    /** @return whether the file name says it is a language: a table file or a grammar */
+    static boolean isLanguageFile(Path file) {
+        return LANGUAGE_EXTENSIONS.contains(extensionOf(file));
+    }
+
     /** @return the lower-case extension of the file name without the dot, or an empty string */
     static String extensionOf(Path file) {
         String name = file.getFileName().toString();

@@ -19,4 +19,9 @@ public record LexicalGroup(String name, int containerSymbol, int startSymbol, in
     public LexicalGroup {
         nesting = List.copyOf(nesting);
     }
+
+    /** @return whether this is a line group, like a line comment: its end (the line break) is not part of it */
+    public boolean isLineGroup() {
+        return endSymbol < 0 || ending == EndingMode.OPEN;
+    }
 }

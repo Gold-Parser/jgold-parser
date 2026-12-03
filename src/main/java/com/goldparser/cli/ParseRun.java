@@ -14,38 +14,35 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
 
 /** One pass of {@code parse} over a source file or a folder of them. Loads each language once. */
 final class ParseRun {
     private static final String TREE_EXTENSION = ".tree";
 
     private final ParseOptions options;
-    private final LanguageLoader loader;
+    private final LanguageResolver languages;
     private final PrintStream out;
     private final PrintStream err;
-    private final Set<Path> languageFiles = new LinkedHashSet<>();
 
     ParseRun(ParseOptions options, SerializationRegistry formats, PrintStream out, PrintStream err) {
         this.options = options;
-        this.loader = new LanguageLoader(formats);
+        this.languages = new LanguageResolver(options.language(), options.locator(), formats);
         this.out = out;
         this.err = err;
     }
 
     /** @return the language files this run used or looked for, which a watcher should observe too */
     Set<Path> languageFiles() {
-        return languageFiles;
+        return languages.files();
     }
 
     /** Parses one file and saves its parse tree next to it as {@code <file>.tree}, or prints it. @return the exit code */
     int parseFile(Path source) throws IOException {
-        Optional<Path> languagePath = languageFor(source);
+        Optional<Path> languagePath = languages.pathFor(source);
         if (languagePath.isEmpty()) {
             err.println("error: no language found for '" + source + "' (looked in " + options.locator().directory()
                     + "); name one with --lang or --lang-dir");
@@ -53,7 +50,7 @@ final class ParseRun {
         }
         Language language;
         try {
-            language = loader.load(languagePath.get());
+            language = languages.load(languagePath.get());
         } catch (LanguageException e) {
             show(e.diagnostics(), e.file(), e.source());
             return ExitCodes.FAILURE;
@@ -92,16 +89,13 @@ final class ParseRun {
 
     /** Checks every file of a folder tree, printing PASS or FAIL for each. @return the exit code */
     int checkFolder(Path folder) throws IOException {
-        List<Path> sources;
-        try (Stream<Path> walk = Files.walk(folder)) {
-            sources = walk.filter(Files::isRegularFile).filter(this::selected).sorted().toList();
-        }
+        List<Path> sources = SourceFiles.in(folder, options.extension());
         Set<Path> brokenLanguages = new HashSet<>();
         int passed = 0;
         int failed = 0;
         int skipped = 0;
         for (Path source : sources) {
-            Optional<Path> languagePath = languageFor(source);
+            Optional<Path> languagePath = languages.pathFor(source);
             if (languagePath.isEmpty()) {
                 skipped++;
                 continue;
@@ -124,7 +118,7 @@ final class ParseRun {
         Language language = null;
         if (!brokenLanguages.contains(languagePath)) {
             try {
-                language = loader.load(languagePath);
+                language = languages.load(languagePath);
             } catch (LanguageException e) {
                 brokenLanguages.add(languagePath);
                 show(e.diagnostics(), e.file(), e.source());
@@ -153,16 +147,6 @@ final class ParseRun {
                     (System.nanoTime() - started) / 1e6);
         }
         return result;
-    }
-
-    private Optional<Path> languageFor(Path source) {
-        Optional<Path> language = options.language().or(() -> options.locator().locate(source));
-        language.ifPresent(languageFiles::add);
-        return language;
-    }
-
-    private boolean selected(Path file) {
-        return options.extension().map(e -> LanguageLocator.extensionOf(file).equals(e)).orElse(true);
     }
 
     private void show(List<Diagnostic> diagnostics, Path file, String source) {

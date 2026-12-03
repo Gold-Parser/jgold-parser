@@ -116,26 +116,19 @@ public final class ParseCommand implements Command {
     /** Runs, waits for a change of the source or its languages, and runs again, until the process is stopped. */
     private int watch(ParseOptions options, Path target, boolean folder, PrintStream out, PrintStream err)
             throws IOException {
-        ChangeWatcher watcher = new ChangeWatcher();
-        int code = ExitCodes.OK;
-        try {
-            while (true) {
-                Outcome outcome = runOnce(options, target, folder, out, err);
-                code = outcome.code();
-                if (!options.json()) {
-                    out.println("Watching " + target + " (Ctrl+C to stop)");
-                }
-                List<Path> watched = new ArrayList<>(List.of(target));
-                watched.addAll(outcome.languageFiles());
-                if (folder) {
-                    watched.add(options.locator().directory());
-                }
-                watcher.awaitChange(watched);
+        return new WatchLoop().run(() -> {
+            Outcome outcome = runOnce(options, target, folder, out, err);
+            List<Path> watched = new ArrayList<>(List.of(target));
+            watched.addAll(outcome.languageFiles());
+            if (folder) {
+                watched.add(options.locator().directory());
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return code;
-        }
+            return new WatchLoop.Result(outcome.code(), watched);
+        }, () -> {
+            if (!options.json()) {
+                out.println("Watching " + target + " (Ctrl+C to stop)");
+            }
+        });
     }
 
     private record Outcome(int code, Set<Path> languageFiles) { }
