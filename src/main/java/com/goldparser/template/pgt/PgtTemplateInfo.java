@@ -1,6 +1,7 @@
 package com.goldparser.template.pgt;
 
 import com.goldparser.template.TemplateFiles;
+import com.goldparser.template.TemplateInfo;
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -35,29 +36,18 @@ public final class PgtTemplateInfo {
                 break;
             }
         }
-        StringBuilder sb = new StringBuilder();
-        line(sb, "Template", h.name());
-        line(sb, "Language", h.language());
-        line(sb, "Engine", h.engineName());
-        line(sb, "System version", h.systemVersion());
-        line(sb, "Author", h.author());
-        line(sb, "File extension", h.fileExtension());
-        line(sb, "ID case", settings.idCase().name().replace("_", ""));
-        line(sb, "ID separator", "'" + settings.idSeparator() + "'");
-        line(sb, "Symbol prefix", "'" + settings.symbolPrefix() + "'");
-        line(sb, "Rule prefix", "'" + settings.rulePrefix() + "'");
-        sb.append("Notes:\n");
-        String notes = h.notes().stripTrailing();
-        if (!notes.isEmpty()) {
-            for (String l : notes.split("\r?\n", -1)) {
-                sb.append(l.isBlank() ? "" : "  " + l.stripTrailing()).append('\n');
-            }
-        }
-        return sb.toString();
-    }
-
-    private static void line(StringBuilder sb, String label, String value) {
-        String v = value == null ? "" : value.strip();
-        sb.append(String.format("%-14s :", label)).append(v.isEmpty() ? "" : " " + v).append('\n');
+        return new TemplateInfo()
+                .field("Template", h.name())
+                .field("Language", h.language())
+                .field("Engine", h.engineName())
+                .field("System version", h.systemVersion())
+                .field("Author", h.author())
+                .field("File extension", h.fileExtension())
+                .field("ID case", settings.idCase().name().replace("_", ""))
+                .field("ID separator", "'" + settings.idSeparator() + "'")
+                .field("Symbol prefix", "'" + settings.symbolPrefix() + "'")
+                .field("Rule prefix", "'" + settings.rulePrefix() + "'")
+                .notes(h.notes())
+                .render();
     }
 }

@@ -15,6 +15,7 @@ import com.goldparser.template.GeneratedFile;
 import com.goldparser.template.GenerationRequest;
 import com.goldparser.template.TemplateEngine;
 import com.goldparser.template.TemplateEngineRegistry;
+import com.goldparser.template.pebble.PebbleTemplateInfo;
 import com.goldparser.template.pgt.PgtTemplateInfo;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -62,7 +63,7 @@ public final class SkeletonCommand implements Command {
     public String help() {
         return """
                 Usage: %s skeleton <grammar> <template> [options]
-                       %s skeleton --info <template.pgt>
+                       %s skeleton --info <template>
 
                 Generates source code (constants, case statements, table dumps, a starter program, ...)
                 by applying a template to a compiled grammar: a GOLD program template (.pgt) or a Pebble
@@ -87,8 +88,10 @@ public final class SkeletonCommand implements Command {
                 {{minimize}}
                 {{gold}}
                   --info                 Show the template's description (name, language, engine, author, file
-                                         extension, identifier settings and notes) instead of generating
-                                         anything. Takes only the template, which must be a .pgt file.
+                                         extension, notes and, for .pgt, identifier settings; for .peb, where it
+                                         was converted from) instead of generating anything. Takes only the
+                                         template, a .pgt or .peb file. A .peb template is described by the
+                                         '{# @field: value #}' comments at its top.
                   -h, --help             Show this help
 
                 Exit codes: 0 success, 1 generation failed, 2 invalid usage.
@@ -134,16 +137,18 @@ public final class SkeletonCommand implements Command {
         return ExitCodes.OK;
     }
 
-    /** {@code --info}: prints the description of a .pgt template. */
+    /** {@code --info}: prints the description of a .pgt template or the header of a Pebble template. */
     private static int info(Arguments parsed, PrintStream out) throws IOException {
         Path template = Path.of(parsed.requirePositionals("template file").get(0));
-        if (!template.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".pgt")) {
-            throw new UsageException("--info only works with .pgt files, not '" + template + "'");
+        String name = template.getFileName().toString().toLowerCase(Locale.ROOT);
+        boolean pgt = name.endsWith(".pgt");
+        if (!pgt && !name.endsWith(".peb") && !name.endsWith(".pebble")) {
+            throw new UsageException("--info only works with .pgt and .peb files, not '" + template + "'");
         }
         if (!Files.isRegularFile(template)) {
             throw new IOException("Template file not found: " + template);
         }
-        out.print(PgtTemplateInfo.describe(template).replace("\n", System.lineSeparator()));
+        out.print((pgt ? PgtTemplateInfo.describe(template) : PebbleTemplateInfo.describe(template)).replace("\n", System.lineSeparator()));
         return ExitCodes.OK;
     }
 
