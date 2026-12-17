@@ -110,7 +110,7 @@ public final class PebbleModel {
         m.put("initialLalrState", g.initialLalrState());
         m.put("characterSet", "Unicode");
         m.put("characterMapping", "Windows-1252");
-        m.put("generatedBy", "gold-parser-generator");
+        m.put("generatedBy", "jgold");
         m.put("generatedDate", LocalDateTime.now(clock).format(TIMESTAMP));
         return m;
     }

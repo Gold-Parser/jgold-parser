@@ -1,6 +1,6 @@
 # Pebble templates
 
-`gold-parser-generator skeleton <grammar.cgt> <template>.peb` renders a [Pebble](https://pebbletemplates.io) template
+`jgold skeleton <grammar.cgt> <template>.peb` renders a [Pebble](https://pebbletemplates.io) template
 with the model below. The part of the file name before `.peb` is the extension of the generated file
 (`Constants.java.peb` writes `<grammar>.java`; `notes.peb` writes `<grammar>.txt`).
 
@@ -80,7 +80,7 @@ to keep a newline there.)
 
 ## Converting GOLD program templates
 
-`gold-parser-generator pgt2pebble <template.pgt> [-o file]` writes a Pebble template that produces the same output as
+`jgold pgt2pebble <template.pgt> [-o file]` writes a Pebble template that produces the same output as
 the `.pgt` original, except that `%ID.Padded%` is not padded (a warning is printed; `%Value.Padded%` and `%Group.Padded%` are
 converted exactly), and that a variable name GOLD would not know is dropped, as GOLD drops it (also reported). The default output name is
 `<template>.<generated extension>.peb`.

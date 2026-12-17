@@ -10,24 +10,24 @@ Build the tool once (JDK 21 or later and Maven are needed):
 mvn package
 ```
 
-This creates `target/gold-parser-generator-1.0.0.jar` and its libraries in `target/lib`. The server is the `lsp`
+This creates `target/jgold-1.0.0.jar` and its libraries in `target/lib`. The server is the `lsp`
 command of that tool. Pick one way to start it:
 
 ```bash
-bin/gold-parser-generator lsp                                  # the launcher script (Linux, macOS)
-bin\gold-parser-generator.bat lsp                              # Windows
-java -jar target/gold-parser-generator-1.0.0.jar lsp           # directly
+bin/jgold lsp                                  # the launcher script (Linux, macOS)
+bin\jgold.bat lsp                              # Windows
+java -jar target/jgold-1.0.0.jar lsp           # directly
 ```
 
 Put the launcher on your `PATH` (or use the absolute path to it) so your editor can start it. Run
-`gold-parser-generator lsp --help` to check that it works.
+`jgold lsp --help` to check that it works.
 
 The editor starts the server itself and talks to it over standard input / output. You do not run it by hand, except to
 debug (see [step 4](#4-debug-a-connection)).
 
 ## 2. Connect your editor
 
-Every editor needs three things: the command (`gold-parser-generator lsp`), the file type (`*.grm`) and a language
+Every editor needs three things: the command (`jgold lsp`), the file type (`*.grm`) and a language
 name. Use `grm` below.
 
 ### Neovim (0.8 or later)
@@ -39,7 +39,7 @@ vim.api.nvim_create_autocmd("FileType", {
   callback = function()
     vim.lsp.start({
       name = "gold",
-      cmd = { "gold-parser-generator", "lsp" },
+      cmd = { "jgold", "lsp" },
       root_dir = vim.fn.getcwd(),
     })
   end,
@@ -56,7 +56,7 @@ Semantic highlighting is on by default. Useful keys: `K` hover, `gd` definition,
 (define-derived-mode grm-mode prog-mode "GOLD")
 (add-to-list 'auto-mode-alist '("\\.grm\\'" . grm-mode))
 (with-eval-after-load 'eglot
-  (add-to-list 'eglot-server-programs '(grm-mode . ("gold-parser-generator" "lsp"))))
+  (add-to-list 'eglot-server-programs '(grm-mode . ("jgold" "lsp"))))
 ```
 
 Open a `.grm` file and run `M-x eglot`.
@@ -67,7 +67,7 @@ In `languages.toml`:
 
 ```toml
 [language-server.gold]
-command = "gold-parser-generator"
+command = "jgold"
 args = ["lsp"]
 
 [[language]]
@@ -86,7 +86,7 @@ Install the **LSP** package, then add to *Preferences > Package Settings > LSP >
   "clients": {
     "gold": {
       "enabled": true,
-      "command": ["gold-parser-generator", "lsp"],
+      "command": ["jgold", "lsp"],
       "selector": "source.grm | text.plain & source.grm"
     }
   }
@@ -99,7 +99,7 @@ only for your grammar projects.
 ### IntelliJ IDEA / other JetBrains IDEs
 
 Install the **LSP4IJ** plugin, then *Settings > Languages & Frameworks > Language Servers > + New Language Server*:
-command `gold-parser-generator lsp`, and in the *Mappings* tab map the file name pattern `*.grm` to the server.
+command `jgold lsp`, and in the *Mappings* tab map the file name pattern `*.grm` to the server.
 
 ### Visual Studio Code
 
@@ -116,7 +116,7 @@ Then set the jar built in step 1 in `settings.json` (or leave it empty when you 
 `target/` is found automatically):
 
 ```json
-{ "gold.server.jarPath": "/path/to/gold-parser-generator-1.0.0.jar" }
+{ "gold.server.jarPath": "/path/to/jgold-1.0.0.jar" }
 ```
 
 Other settings: `gold.server.javaPath`, `gold.server.jvmArgs`, `gold.server.verbose`, `gold.server.logDir`,
@@ -125,7 +125,7 @@ see [Colours](#5-change-the-colours).
 
 ### Any other editor
 
-Any editor with a generic LSP client works: start `gold-parser-generator lsp` over standard input / output for
+Any editor with a generic LSP client works: start `jgold lsp` over standard input / output for
 `*.grm` files. No initialization options are needed.
 
 ## 3. What you get, and how to try it
@@ -146,7 +146,7 @@ Open a grammar, for example `samples/calc.grm`.
 | Hover a nonterminal | its rules, uses, FIRST and FOLLOW sets |
 | Hover `{Digit19}` or `{#65 .. #70}` | the characters in the set |
 | *Document symbols* / *Workspace symbols* | outline of parameters, sets, terminals and rules; search over open grammars |
-| *Format document* | the same result as `gold-parser-generator fmt` |
+| *Format document* | the same result as `jgold fmt` |
 
 Diagnostics appear about 200 ms after you stop typing. They are the same findings as `compile` and `lint` print on the
 command line, so a grammar without squiggles compiles.
@@ -157,7 +157,7 @@ If nothing happens in the editor, run the server with tracing. Add the options t
 configuration:
 
 ```text
-gold-parser-generator lsp --verbose --log-dir /tmp/gold-lsp
+jgold lsp --verbose --log-dir /tmp/gold-lsp
 ```
 
 * `--verbose` prints a banner (versions, OS, process id, working directory, transport) and a line per message
@@ -176,8 +176,8 @@ If `<- initialize` never appears, the editor did not start the command: check th
 Some editors (or debuggers) connect to a running server instead of starting it:
 
 ```bash
-gold-parser-generator lsp --port 5007 --verbose       # prints: Listening on 127.0.0.1:5007
-gold-parser-generator lsp --port 0                    # picks a free port and prints it
+jgold lsp --port 5007 --verbose       # prints: Listening on 127.0.0.1:5007
+jgold lsp --port 0                    # picks a free port and prints it
 ```
 
 Point the editor at `127.0.0.1` and the port. The server serves one client and then ends. By default only this
@@ -192,7 +192,7 @@ starts the server, opens a file and prints the hover text of the first rule:
 ```python
 import json, subprocess
 
-p = subprocess.Popen(["gold-parser-generator", "lsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+p = subprocess.Popen(["jgold", "lsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
 def send(msg):
     body = json.dumps(msg).encode()

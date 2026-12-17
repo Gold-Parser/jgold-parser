@@ -14,7 +14,7 @@ import java.util.Optional;
  */
 public final class CommandLineRunner {
     /** The program name shown in usage text. */
-    public static final String PROGRAM = "gold-parser-generator";
+    public static final String PROGRAM = "jgold";
 
     private final CommandRegistry registry;
     private final PrintStream out;

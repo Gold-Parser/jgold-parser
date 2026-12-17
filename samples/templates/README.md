@@ -21,18 +21,18 @@ Compile the grammar once, then apply a template to the compiled grammar. The out
 the template's `##FILE-EXTENSION`, or use `-o`:
 
 ```
-bin/gold-parser-generator skeleton samples/calc.cgt samples/templates/03-Symbols-And-Rules.pgt
-bin/gold-parser-generator skeleton samples/calc.cgt samples/templates/07-Text-And-Formatting.pgt -o calc.h
-bin/gold-parser-generator skeleton samples/PasParse-jgold.cgt samples/templates/06-Groups.pgt -o groups.txt
+bin/jgold skeleton samples/calc.cgt samples/templates/03-Symbols-And-Rules.pgt
+bin/jgold skeleton samples/calc.cgt samples/templates/07-Text-And-Formatting.pgt -o calc.h
+bin/jgold skeleton samples/PasParse-jgold.cgt samples/templates/06-Groups.pgt -o groups.txt
 ```
 
-To build the `.cgt` from a grammar source: `bin/gold-parser-generator compile samples/calc.grm -o samples/calc.cgt`.
+To build the `.cgt` from a grammar source: `bin/jgold compile samples/calc.grm -o samples/calc.cgt`.
 
 ## Convert a template to Pebble
 
 ```
-bin/gold-parser-generator pgt2pebble samples/templates/03-Symbols-And-Rules.pgt      # -> 03-Symbols-And-Rules.txt.peb
-bin/gold-parser-generator skeleton samples/calc.cgt 03-Symbols-And-Rules.txt.peb
+bin/jgold pgt2pebble samples/templates/03-Symbols-And-Rules.pgt      # -> 03-Symbols-And-Rules.txt.peb
+bin/jgold skeleton samples/calc.cgt 03-Symbols-And-Rules.txt.peb
 ```
 
 Both give the same text (horizontal whitespace aside). `07-Text-And-Formatting.pgt` reports one warning when

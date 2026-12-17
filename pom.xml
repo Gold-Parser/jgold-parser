@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.goldparser</groupId>
-  <artifactId>gold-parser-generator</artifactId>
+  <artifactId>jgold</artifactId>
   <version>1.0.0</version>
   <packaging>jar</packaging>
   <name>GOLD-style LALR(1) Parser Generator and Runtime</name>
@@ -73,7 +73,7 @@
         </executions>
       </plugin>
 
-      <!-- Runnable jar: java -jar target/gold-parser-generator-1.0.0.jar, with dependencies in target/lib. -->
+      <!-- Runnable jar: java -jar target/jgold-1.0.0.jar, with dependencies in target/lib. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-dependency-plugin</artifactId>

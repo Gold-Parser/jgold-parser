@@ -1,6 +1,6 @@
 package com.goldparser.cli;
 
-/** Entry point of the {@code gold-parser-generator} command-line tool. */
+/** Entry point of the {@code jgold} command-line tool. */
 public final class GoldParserGenerator {
 
     private GoldParserGenerator() { }

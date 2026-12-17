@@ -7,8 +7,8 @@ dependency.
 ## Build
 
 ```bash
-mvn package                                   # compile, run the tests, build target/gold-parser-generator-1.0.0.jar
-java -jar target/gold-parser-generator-1.0.0.jar --help      # dependencies are in target/lib
+mvn package                                   # compile, run the tests, build target/jgold-1.0.0.jar
+java -jar target/jgold-1.0.0.jar --help      # dependencies are in target/lib
 ```
 Requires JDK 21 and Maven. `mvn package` runs the test suite (148 checks, `com.goldparser.TestRunner`) in the `test` phase
 through `exec-maven-plugin`; skip it with `-Dexec.skip=true`.
@@ -19,18 +19,18 @@ Without Maven: put the Pebble, slf4j-api and unbescape jars in `PEBBLE_CLASSPATH
 ## Command line
 
 ```bash
-bin/gold-parser-generator                    # usage (after 'mvn package')
-bin/gold-parser-generator compile samples/calc.grm -o calc.cgt [--conflicts shift] [-v]
-bin/gold-parser-generator compile samples/calc.grm -o calc.egt          # the extension selects the format
-bin/gold-parser-generator compile samples/calc.grm --format egt         # -> calc.egt next to the grammar
-bin/gold-parser-generator compile samples/dlex.grm --minimize           # merge indistinguishable lexer states
-bin/gold-parser-generator gold samples/calc.grm -o calc.egt             # = compile --gold --conflicts shift
-bin/gold-parser-generator dump calc.cgt|calc.egt [-o calc.txt] [-p] [-n]
-bin/gold-parser-generator cgt2grm calc.cgt|calc.egt [-o calc.grm|-] [--force] [--no-comments]
-bin/gold-parser-generator lint samples/calc.grm [--skip left-recursion] [--json-diagnostics]
-bin/gold-parser-generator fmt --write samples/*.grm      # format grammars (--check lists those that need it)
-bin/gold-parser-generator lsp [--port 5007] [-v] [--log-dir logs]   # language server for .grm files (see docs/lsp.md)
-bin/gold-parser-generator <command> --help
+bin/jgold                    # usage (after 'mvn package')
+bin/jgold compile samples/calc.grm -o calc.cgt [--conflicts shift] [-v]
+bin/jgold compile samples/calc.grm -o calc.egt          # the extension selects the format
+bin/jgold compile samples/calc.grm --format egt         # -> calc.egt next to the grammar
+bin/jgold compile samples/dlex.grm --minimize           # merge indistinguishable lexer states
+bin/jgold gold samples/calc.grm -o calc.egt             # = compile --gold --conflicts shift
+bin/jgold dump calc.cgt|calc.egt [-o calc.txt] [-p] [-n]
+bin/jgold cgt2grm calc.cgt|calc.egt [-o calc.grm|-] [--force] [--no-comments]
+bin/jgold lint samples/calc.grm [--skip left-recursion] [--json-diagnostics]
+bin/jgold fmt --write samples/*.grm      # format grammars (--check lists those that need it)
+bin/jgold lsp [--port 5007] [-v] [--log-dir logs]   # language server for .grm files (see docs/lsp.md)
+bin/jgold <command> --help
 ```
 Exit codes: 0 success, 1 failure (bad grammar, conflicts, unreadable file), 2 invalid usage.
 
@@ -79,9 +79,9 @@ handles `--help`, the command list and error-to-exit-code mapping, so a command 
 ## Generating code from program templates
 
 ```bash
-bin/gold-parser-generator compile samples/calc.grm -o calc.cgt
-bin/gold-parser-generator skeleton calc.cgt templates/Java_-_Constants_Only.pgt          # -> calc.java
-bin/gold-parser-generator skeleton calc.cgt templates/XML.pgt -o calc.xml
+bin/jgold compile samples/calc.grm -o calc.cgt
+bin/jgold skeleton calc.cgt templates/Java_-_Constants_Only.pgt          # -> calc.java
+bin/jgold skeleton calc.cgt templates/XML.pgt -o calc.xml
 ```
 `skeleton <grammar> <template> [-o file]` applies a template (`.pgt` GOLD program template, or `.peb` Pebble template) to a
 compiled grammar (`.cgt`, `.egt` or `.json`). All 15 templates in `templates/` work; the format is described in `docs/program-templates.md`.
@@ -159,8 +159,8 @@ undefined variable is an error that names the template line. As everywhere in Pe
 ### Converting a program template
 
 ```bash
-bin/gold-parser-generator pgt2pebble templates/Java_-_Constants_Only.pgt     # -> Java_-_Constants_Only.java.peb
-bin/gold-parser-generator skeleton calc.cgt Java_-_Constants_Only.java.peb
+bin/jgold pgt2pebble templates/Java_-_Constants_Only.pgt     # -> Java_-_Constants_Only.java.peb
+bin/jgold skeleton calc.cgt Java_-_Constants_Only.java.peb
 ```
 `pgt2pebble` turns `##SYMBOLS` blocks into `{% for %}` loops, `%Variables%` into `{{ ... }}`, and the `##ID-*` and
 `##DELIMITER` settings into filters and `loop.last` expressions. All 15 sample templates convert to Pebble templates whose

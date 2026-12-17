@@ -1,6 +1,6 @@
 # Language server for `.grm` grammars
 
-`gold-parser-generator lsp` is a language server for GOLD grammar files. It gives any LSP-capable editor:
+`jgold lsp` is a language server for GOLD grammar files. It gives any LSP-capable editor:
 
 | Feature | LSP request | What it does |
 |---|---|---|
@@ -38,8 +38,8 @@ standard output; the server's own messages go to standard error. Exit code: `0` 
 Example for debugging an editor integration:
 
 ```bash
-gold-parser-generator lsp --stdio --verbose --log-dir ~/.cache/gold-lsp
-gold-parser-generator lsp --port 5007 -v          # then point the editor at localhost:5007
+jgold lsp --stdio --verbose --log-dir ~/.cache/gold-lsp
+jgold lsp --port 5007 -v          # then point the editor at localhost:5007
 ```
 
 ## What is reported
@@ -112,7 +112,7 @@ Colours belong to the editor's theme and can be changed there. In VS Code, for e
 ## Using it from an editor
 
 The server speaks LSP over standard input / output, so any generic client can start it with the command
-`gold-parser-generator lsp` (or `java -jar target/gold-parser-generator-1.0.0.jar lsp`) for files ending in `.grm`.
+`jgold lsp` (or `java -jar target/jgold-1.0.0.jar lsp`) for files ending in `.grm`.
 
 Neovim (0.8+):
 
@@ -120,14 +120,14 @@ Neovim (0.8+):
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "grm",
   callback = function()
-    vim.lsp.start({ name = "gold", cmd = { "gold-parser-generator", "lsp" }, root_dir = vim.fn.getcwd() })
+    vim.lsp.start({ name = "gold", cmd = { "jgold", "lsp" }, root_dir = vim.fn.getcwd() })
   end,
 })
 vim.filetype.add({ extension = { grm = "grm" } })
 ```
 
-Emacs (eglot): `(add-to-list 'eglot-server-programs '(grm-mode . ("gold-parser-generator" "lsp")))`.
-Helix `languages.toml`: a `[language-server.gold]` with `command = "gold-parser-generator"`, `args = ["lsp"]`, and a
+Emacs (eglot): `(add-to-list 'eglot-server-programs '(grm-mode . ("jgold" "lsp")))`.
+Helix `languages.toml`: a `[language-server.gold]` with `command = "jgold"`, `args = ["lsp"]`, and a
 `[[language]]` named `grm` with `file-types = ["grm"]` and `language-servers = ["gold"]`.
 
 ## Design

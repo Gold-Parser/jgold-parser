@@ -1,7 +1,7 @@
 # GOLD Grammar for Visual Studio Code
 
 Language support for GOLD Parser grammar files (`.grm`). The extension starts the language server of
-`gold-parser-generator` (`java -jar gold-parser-generator-1.0.0.jar lsp`) and connects VS Code to it:
+`jgold` (`java -jar jgold-1.0.0.jar lsp`) and connects VS Code to it:
 
 * squiggles for syntax errors, undefined symbols and lint warnings, with quick fixes
 * go to definition, find references, rename
@@ -19,7 +19,7 @@ Language support for GOLD Parser grammar files (`.grm`). The extension starts th
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `gold.server.jarPath` | empty | Path of `gold-parser-generator-1.0.0.jar`. `${workspaceFolder}` and `~` work. When empty, `target/gold-parser-generator*.jar` in the open folders is used (so opening the repository just works). |
+| `gold.server.jarPath` | empty | Path of `jgold-1.0.0.jar`. `${workspaceFolder}` and `~` work. When empty, `target/jgold*.jar` in the open folders is used (so opening the repository just works). |
 | `gold.server.javaPath` | empty | The `java` executable. When empty: `JAVA_HOME/bin/java`, else `java` from the `PATH`. |
 | `gold.server.jvmArgs` | `[]` | Extra JVM arguments, e.g. `["-Xmx512m"]`. |
 | `gold.server.verbose` | `false` | Starts the server with `--verbose` (banner and every message in the log). |
@@ -31,7 +31,7 @@ Example `settings.json`:
 
 ```json
 {
-  "gold.server.jarPath": "~/tools/gold/gold-parser-generator-1.0.0.jar",
+  "gold.server.jarPath": "~/tools/gold/jgold-1.0.0.jar",
   "gold.server.javaPath": "/usr/lib/jvm/java-21/bin/java",
   "gold.server.verbose": true,
   "gold.server.logDir": "~/.cache/gold-lsp"

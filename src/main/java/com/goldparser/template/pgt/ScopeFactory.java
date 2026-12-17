@@ -123,7 +123,7 @@ final class ScopeFactory {
         v.put("startsymbol", String.valueOf(grammar.startSymbolIndex()));
         v.put("characterset", "Unicode");
         v.put("charactermapping", "Windows-1252");
-        v.put("generatedby", "gold-parser-generator");
+        v.put("generatedby", "jgold");
         v.put("generateddate", LocalDateTime.now(clock).format(TIMESTAMP));
     }
 

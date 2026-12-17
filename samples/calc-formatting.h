@@ -1,4 +1,4 @@
-/* Calc 0.01 - generated 2026-12-03 00:28:12 by gold-parser-generator */
+/* Calc 0.01 - generated 2026-12-03 00:28:12 by jgold */
 #ifndef calc-formatting_H
 #define calc-formatting_H
 

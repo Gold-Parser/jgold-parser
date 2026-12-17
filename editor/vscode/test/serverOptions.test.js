@@ -8,10 +8,10 @@ const path = require("path");
 const { buildServerCommand, expand } = require("../src/serverOptions");
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gold-ext-"));
-const jar = path.join(dir, "gold-parser-generator-1.0.0.jar");
+const jar = path.join(dir, "jgold-1.0.0.jar");
 fs.writeFileSync(jar, "");
 fs.mkdirSync(path.join(dir, "ws", "target"), { recursive: true });
-const built = path.join(dir, "ws", "target", "gold-parser-generator-1.0.0.jar");
+const built = path.join(dir, "ws", "target", "jgold-1.0.0.jar");
 fs.writeFileSync(built, "");
 
 // the configured jar, java from the PATH, default arguments

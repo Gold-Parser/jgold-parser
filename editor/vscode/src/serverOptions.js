@@ -4,7 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const JAR_PATTERN = /^gold-parser-generator.*\.jar$/;
+const JAR_PATTERN = /^jgold.*\.jar$/;
 
 /** Expands `~` and `${workspaceFolder}` in a path setting. */
 function expand(value, workspaceFolders) {
@@ -46,7 +46,7 @@ function resolveJar(setting, workspaceFolders) {
     }
   }
   return {
-    error: "Set gold.server.jarPath to gold-parser-generator-1.0.0.jar (build it with 'mvn package').",
+    error: "Set gold.server.jarPath to jgold-1.0.0.jar (build it with 'mvn package').",
   };
 }
 
